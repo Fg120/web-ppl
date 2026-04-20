@@ -13,7 +13,10 @@ import { usePage } from '@inertiajs/vue3';
                 </div>
 
                 <!-- Lapisan Brutal Geometris Merah/Hitam yang menampar layar -->
-                <div class="brutal-strike pointer-events-none absolute inset-0 z-[100] bg-red-600"></div>
+                <div
+                    class="brutal-strike pointer-events-none absolute inset-0 z-[100] bg-emerald-500 flex items-center justify-center">
+                    <p class="text-white text-5xl font-bold text-center">Maruta Patra</p>
+                </div>
                 <div class="brutal-strike-2 pointer-events-none absolute inset-0 z-[90] bg-zinc-900"></div>
             </div>
         </Transition>
@@ -27,16 +30,16 @@ import { usePage } from '@inertiajs/vue3';
 }
 
 .brutal-enter-active {
-    /* Total durasi terkunci di 1s */
-    transition: all 1s;
+    /* Total durasi terkunci di 1.5s */
+    transition: all 1.5s;
     z-index: 20;
 }
 
 .brutal-leave-active {
-    transition: all 1s;
+    transition: all 1.5s;
     z-index: 5;
     /* Efek halaman lama tenggelam sewaktu ditampar */
-    animation: brutal-sink 1s cubic-bezier(0.8, 0, 0.2, 1) both;
+    animation: brutal-sink 1.5s cubic-bezier(0.8, 0, 0.2, 1) both;
 }
 
 @keyframes brutal-sink {
@@ -58,7 +61,7 @@ import { usePage } from '@inertiajs/vue3';
 
 /* Sembunyikan konten halaman baru sampai tirai menutupi layar sepenuhnya di 50% */
 .brutal-enter-active .brutal-content {
-    animation: brutal-content-reveal 1s cubic-bezier(0.8, 0, 0.2, 1) both;
+    animation: brutal-content-reveal 1.5s cubic-bezier(0.8, 0, 0.2, 1) both;
 }
 
 @keyframes brutal-content-reveal {
@@ -92,12 +95,12 @@ import { usePage } from '@inertiajs/vue3';
 }
 
 .brutal-enter-active .brutal-strike {
-    animation: strike-one 1s cubic-bezier(0.8, 0, 0.2, 1) both;
+    animation: strike-one 1.5s cubic-bezier(0.8, 0, 0.2, 1) both;
 }
 
 /* Pukulan 2: Abu Tua (Lebih telat dikit, selesai di 95%) */
 .brutal-enter-active .brutal-strike-2 {
-    animation: strike-two 1s cubic-bezier(0.8, 0, 0.2, 1) both;
+    animation: strike-two 1.5s cubic-bezier(0.8, 0, 0.2, 1) both;
 }
 
 @keyframes strike-one {
@@ -124,11 +127,11 @@ import { usePage } from '@inertiajs/vue3';
 
 @keyframes strike-two {
     0% {
-        clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%);
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
     }
 
     10% {
-        clip-path: polygon(0 0, 0 0, -20% 100%, -20% 100%);
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
     }
 
     45% {

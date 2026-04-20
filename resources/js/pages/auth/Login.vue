@@ -52,7 +52,7 @@ onUnmounted(() => {
                     <div class="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-md">
                         <GalleryVerticalEnd class="size-4" />
                     </div>
-                    Acme Inc.
+                    Maruta Patra.
                 </a>
             </div>
             <div class="flex flex-1 items-center justify-center">
@@ -74,7 +74,7 @@ onUnmounted(() => {
             <div
                 class="absolute inset-0 z-10 flex flex-col justify-end p-12 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none">
                 <h1 class="text-4xl font-bold text-white tracking-tight">{{ greeting }}</h1>
-                <p class="text-lg text-white/80 mt-2">Selamat datang kembali di aplikasi Acme Inc.</p>
+                <p class="text-lg text-white/80 mt-2">Selamat datang kembali di aplikasi Maruta Patra.</p>
             </div>
         </div>
     </div>
