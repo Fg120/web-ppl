@@ -92,26 +92,7 @@ const loading = ref(false);
 
 let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
-const ALERT_LOCK_SECONDS = 5;
-const ALARM_GAIN = 0.22;
-const SIREN_BASE_FREQUENCY = 920;
-const SIREN_SWEEP_DEPTH = 320;
-const SIREN_SWEEP_RATE = 1.4;
 
-const alertOpen = ref(false);
-const alertLocked = ref(false);
-const alertCountdown = ref(0);
-const alertMessage = ref('');
-const isAudioBlocked = ref(false);
-let alertUnlockTimer: ReturnType<typeof setTimeout> | null = null;
-let alertCountdownTimer: ReturnType<typeof setInterval> | null = null;
-let alarmAudioContext: AudioContext | null = null;
-let alarmOscillator: OscillatorNode | null = null;
-let alarmGainNode: GainNode | null = null;
-let alarmLfoOscillator: OscillatorNode | null = null;
-let alarmLfoGainNode: GainNode | null = null;
-let lastTestAlertId = '';
-let removeAudioUnlockListeners: (() => void) | null = null;
 
 const latestSuhu = computed(() => {
     if (logs.value.length > 0) {
@@ -135,8 +116,6 @@ async function fetchLogs() {
         );
         const data = await response.json();
         logs.value = data.logs;
-
-        await fetchTestAlert();
     } catch (error) {
         console.error('Failed to fetch logs:', error);
     } finally {
@@ -146,253 +125,7 @@ async function fetchLogs() {
 
 
 
-async function fetchTestAlert() {
-    try {
-        const response = await fetch(
-            `/api/monitoring/test-alert?gudang_id=${props.gudang.id}`,
-        );
 
-        const data = (await response.json()) as {
-            alert: TestAlertPayload | null;
-        };
-
-        if (!data.alert) {
-            return;
-        }
-
-        if (data.alert.id === lastTestAlertId) {
-            return;
-        }
-
-        lastTestAlertId = data.alert.id;
-        alertMessage.value = data.alert.message;
-        alertOpen.value = true;
-        startAlertLock();
-    } catch (error) {
-        console.error('Failed to fetch test alert:', error);
-    }
-}
-
-function createAudioContext() {
-    if (!alarmAudioContext) {
-        alarmAudioContext = new AudioContext();
-    }
-
-    return alarmAudioContext;
-}
-
-async function ensureAudioReady() {
-    const audioContext = createAudioContext();
-
-    if (audioContext.state === 'suspended') {
-        try {
-            await audioContext.resume();
-        } catch {
-            // Browser can reject resume until user gesture exists.
-        }
-    }
-
-    const ready = audioContext.state === 'running';
-    isAudioBlocked.value = !ready;
-
-    return ready;
-}
-
-function detachAudioUnlockListeners() {
-    if (removeAudioUnlockListeners) {
-        removeAudioUnlockListeners();
-        removeAudioUnlockListeners = null;
-    }
-}
-
-function attachAudioUnlockListeners() {
-    if (removeAudioUnlockListeners || typeof window === 'undefined') {
-        return;
-    }
-
-    const tryUnlock = () => {
-        void (async () => {
-            const ready = await ensureAudioReady();
-            if (!ready) {
-                return;
-            }
-
-            detachAudioUnlockListeners();
-
-            if (alertOpen.value) {
-                startAlarm();
-            }
-        })();
-    };
-
-    window.addEventListener('pointerdown', tryUnlock);
-    window.addEventListener('keydown', tryUnlock);
-    window.addEventListener('touchstart', tryUnlock);
-
-    removeAudioUnlockListeners = () => {
-        window.removeEventListener('pointerdown', tryUnlock);
-        window.removeEventListener('keydown', tryUnlock);
-        window.removeEventListener('touchstart', tryUnlock);
-    };
-}
-
-function startAlarm() {
-    void (async () => {
-        try {
-            stopAlarm();
-
-            const ready = await ensureAudioReady();
-            if (!ready) {
-                attachAudioUnlockListeners();
-                return;
-            }
-
-            const audioContext = createAudioContext();
-            const oscillator = audioContext.createOscillator();
-            const gainNode = audioContext.createGain();
-            const lfoOscillator = audioContext.createOscillator();
-            const lfoGainNode = audioContext.createGain();
-
-            oscillator.type = 'triangle';
-            oscillator.frequency.setValueAtTime(
-                SIREN_BASE_FREQUENCY,
-                audioContext.currentTime,
-            );
-
-            gainNode.gain.setValueAtTime(0.0001, audioContext.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(
-                ALARM_GAIN,
-                audioContext.currentTime + 0.08,
-            );
-
-            lfoOscillator.type = 'sine';
-            lfoOscillator.frequency.setValueAtTime(
-                SIREN_SWEEP_RATE,
-                audioContext.currentTime,
-            );
-            lfoGainNode.gain.setValueAtTime(
-                SIREN_SWEEP_DEPTH,
-                audioContext.currentTime,
-            );
-
-            lfoOscillator.connect(lfoGainNode);
-            lfoGainNode.connect(oscillator.frequency);
-
-            oscillator.connect(gainNode);
-            gainNode.connect(audioContext.destination);
-
-            oscillator.start();
-            lfoOscillator.start();
-            alarmOscillator = oscillator;
-            alarmGainNode = gainNode;
-            alarmLfoOscillator = lfoOscillator;
-            alarmLfoGainNode = lfoGainNode;
-        } catch (error) {
-            console.error('Failed to start siren alarm:', error);
-        }
-    })();
-}
-
-function stopAlarm() {
-    detachAudioUnlockListeners();
-
-    const audioContext = alarmAudioContext;
-
-    if (audioContext && alarmGainNode) {
-        const now = audioContext.currentTime;
-        alarmGainNode.gain.cancelScheduledValues(now);
-        alarmGainNode.gain.setValueAtTime(alarmGainNode.gain.value, now);
-        alarmGainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-    }
-
-    if (alarmOscillator && audioContext) {
-        try {
-            alarmOscillator.stop(audioContext.currentTime + 0.09);
-        } catch {
-            // Ignore stop race if oscillator already stopped.
-        }
-
-        alarmOscillator.disconnect();
-        alarmOscillator = null;
-    }
-
-    if (alarmLfoOscillator && audioContext) {
-        try {
-            alarmLfoOscillator.stop(audioContext.currentTime + 0.09);
-        } catch {
-            // Ignore stop race if oscillator already stopped.
-        }
-
-        alarmLfoOscillator.disconnect();
-        alarmLfoOscillator = null;
-    }
-
-    if (alarmLfoGainNode) {
-        alarmLfoGainNode.disconnect();
-        alarmLfoGainNode = null;
-    }
-
-    if (alarmGainNode) {
-        alarmGainNode.disconnect();
-        alarmGainNode = null;
-    }
-}
-
-function clearAlertTimers() {
-    if (alertUnlockTimer) {
-        clearTimeout(alertUnlockTimer);
-        alertUnlockTimer = null;
-    }
-
-    if (alertCountdownTimer) {
-        clearInterval(alertCountdownTimer);
-        alertCountdownTimer = null;
-    }
-}
-
-function startAlertLock() {
-    clearAlertTimers();
-    alertLocked.value = true;
-    alertCountdown.value = ALERT_LOCK_SECONDS;
-
-    startAlarm();
-
-    alertCountdownTimer = setInterval(() => {
-        if (alertCountdown.value > 0) {
-            alertCountdown.value -= 1;
-        }
-    }, 1000);
-
-    alertUnlockTimer = setTimeout(() => {
-        alertLocked.value = false;
-        alertCountdown.value = 0;
-        clearAlertTimers();
-    }, ALERT_LOCK_SECONDS * 1000);
-}
-
-function handleAlertOpenChange(nextOpen: boolean) {
-    if (!nextOpen && alertLocked.value) {
-        return;
-    }
-
-    alertOpen.value = nextOpen;
-
-    if (!nextOpen) {
-        stopAlarm();
-        isAudioBlocked.value = false;
-    }
-}
-
-watch(alertOpen, (isOpen) => {
-    if (!isOpen && alertLocked.value) {
-        alertOpen.value = true;
-        return;
-    }
-
-    if (!isOpen) {
-        stopAlarm();
-    }
-});
 
 function formatTime(isoString: string): string {
     const date = new Date(isoString);
@@ -529,13 +262,6 @@ onMounted(() => {
 
 onUnmounted(() => {
     stopAutoRefresh();
-    clearAlertTimers();
-    stopAlarm();
-
-    if (alarmAudioContext) {
-        void alarmAudioContext.close();
-        alarmAudioContext = null;
-    }
 });
 const page = usePage();
 const userRole = computed(() => page.props.auth.user.role);
@@ -715,32 +441,5 @@ const shouldShowAlert = computed(() => userRole.value === 'mandor' && isExceedin
         </CardContent>
     </Card>
 
-    <Dialog :open="alertOpen" @update:open="handleAlertOpenChange">
-        <DialogContent :show-close-button="!alertLocked" @pointer-down-outside.prevent @interact-outside.prevent
-            @escape-key-down.prevent>
-            <DialogHeader>
-                <DialogTitle class="flex items-center gap-2 text-destructive">
-                    <AlertTriangle class="size-5" />
-                    Alert Kondisi Lingkungan
-                </DialogTitle>
-                <DialogDescription class="pt-1 text-foreground">
-                    Gudang {{ gudang.nama }} terdeteksi kondisi di luar batas aman.
-                    {{ alertMessage }}
-                </DialogDescription>
-            </DialogHeader>
 
-            <div v-if="alertLocked" class="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
-                Modal dikunci selama {{ alertCountdown }} detik untuk prosedur tanggap awal.
-            </div>
-
-            <DialogFooter>
-                <Button v-if="isAudioBlocked" variant="outline" @click="startAlarm">
-                    Aktifkan Sirine
-                </Button>
-                <Button variant="destructive" :disabled="alertLocked" @click="alertOpen = false">
-                    {{ alertLocked ? `Tunggu ${alertCountdown} detik` : 'Tutup Alert' }}
-                </Button>
-            </DialogFooter>
-        </DialogContent>
-    </Dialog>
 </template>

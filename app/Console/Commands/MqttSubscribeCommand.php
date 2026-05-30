@@ -6,6 +6,7 @@ use App\Models\Gudang;
 use App\Models\LogLingkungan;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Cache;
 use PhpMqtt\Client\Facades\MQTT;
 
 class MqttSubscribeCommand extends Command
@@ -43,8 +44,8 @@ class MqttSubscribeCommand extends Command
             foreach ($gudangAktif as $gudang) {
                 $topic = "gudang/{$gudang->kode}/kondisi";
 
-                $mqtt->subscribe($topic, function (string $incomingTopic, string $message) {
-                    $this->processMessage($incomingTopic, $message);
+                $mqtt->subscribe($topic, function (string $incomingTopic, string $message) use ($mqtt) {
+                    $this->processMessage($incomingTopic, $message, $mqtt);
                 }, 1);
 
                 $this->line("- {$topic}");
@@ -70,7 +71,7 @@ class MqttSubscribeCommand extends Command
     /**
      * Process incoming MQTT message.
      */
-    private function processMessage(string $topic, string $message): void
+    private function processMessage(string $topic, string $message, $mqtt = null): void
     {
         $this->info("Received on [{$topic}]: {$message}");
 
@@ -137,20 +138,89 @@ class MqttSubscribeCommand extends Command
 
             $this->info("Saved: Gudang={$gudang->nama}, Suhu={$suhu}°C, Kelembaban={$kelembaban}%");
 
-            // Update gudang control state if present in payload (sync hardware -> DB)
-            $controlData = [];
-            if (isset($data['ventilasi']) && is_numeric($data['ventilasi'])) {
-                $controlData['ventilasi'] = (int) $data['ventilasi'];
-            }
-            if (isset($data['kipas']) && is_numeric($data['kipas'])) {
-                $controlData['kipas'] = (int) $data['kipas'];
-            }
+            // Automatic control system
+            $isTriggered = ($gudang->max_suhu !== null && $suhu > $gudang->max_suhu) ||
+                            ($gudang->max_kelembaban !== null && $kelembaban > $gudang->max_kelembaban);
 
-            if (! empty($controlData)) {
-                $gudang->update($controlData);
-                $this->info("Updated controls for {$gudang->nama}: ".json_encode($controlData));
-            }
+            $isTurnOff = ($gudang->min_suhu !== null && $suhu < $gudang->min_suhu) ||
+                          ($gudang->min_kelembaban !== null && $kelembaban < $gudang->min_kelembaban);
 
+            if ($isTriggered) {
+                // Check if last send was less than 15 seconds ago using Cache
+                $now = now();
+                $shouldSend = true;
+                $cacheKeyLastSent = "gudang:{$gudang->id}:last_auto_control_sent";
+                $lastSent = Cache::get($cacheKeyLastSent);
+                if ($lastSent) {
+                    $secondsSinceLast = $now->diffInSeconds($lastSent);
+                    if ($secondsSinceLast < 15) {
+                        $shouldSend = false;
+                    }
+                }
+
+                if ($shouldSend) {
+                    $controlPayload = [
+                        'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
+                        'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                    ];
+
+                    if (!$gudang->is_manual_ventilasi) {
+                        $controlPayload['ventilasi'] = 100;
+                    }
+                    if (!$gudang->is_manual_kipas) {
+                        $controlPayload['kipas'] = 100;
+                    }
+
+                    // Save the send timestamp in Cache
+                    Cache::put($cacheKeyLastSent, $now, 60);
+
+                    // Forget the auto off cache flag so it can be turned off later
+                    Cache::forget("gudang:{$gudang->id}:auto_off_sent");
+
+                    $hasAutoControl = !$gudang->is_manual_ventilasi || !$gudang->is_manual_kipas;
+                    if ($hasAutoControl) {
+                        $this->info("Automatic control triggered (ON) for {$gudang->nama}: Suhu ({$suhu}°C) / Kelembaban ({$kelembaban}%). Sending MQTT control.");
+
+                        if ($mqtt) {
+                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                            $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
+                        }
+                    } else {
+                        $this->info("Automatic control ON condition is active for {$gudang->nama}, but all controls are in manual mode.");
+                    }
+                } else {
+                    $this->info("Automatic control ON condition is active, but throttled. Next send allowed in " . (15 - $secondsSinceLast) . "s.");
+                }
+            } elseif ($isTurnOff) {
+                $controlPayload = [
+                    'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
+                    'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                ];
+
+                if (!$gudang->is_manual_ventilasi) {
+                    $controlPayload['ventilasi'] = 0;
+                }
+                if (!$gudang->is_manual_kipas) {
+                    $controlPayload['kipas'] = 0;
+                }
+
+                $hasAutoControl = !$gudang->is_manual_ventilasi || !$gudang->is_manual_kipas;
+                if ($hasAutoControl) {
+                    $cacheKey = "gudang:{$gudang->id}:auto_off_sent";
+                    if (!Cache::get($cacheKey)) {
+                        Cache::put($cacheKey, true, 3600);
+
+                        $this->info("Automatic control triggered (OFF) for {$gudang->nama}: Suhu ({$suhu}°C) / Kelembaban ({$kelembaban}%). Sending MQTT control.");
+
+                        if ($mqtt) {
+                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                            $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
+                        }
+                    }
+                }
+            }
         } catch (\Exception $e) {
             $this->error("Failed to process MQTT message: {$e->getMessage()}");
             Log::error('MQTT message process failed', [

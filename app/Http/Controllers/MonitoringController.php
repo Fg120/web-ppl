@@ -177,37 +177,4 @@ class MonitoringController extends Controller
             'logs' => $formattedLogs,
         ]);
     }
-
-    /**
-     * Get and consume test alert event for a specific gudang.
-     */
-    public function getTestAlert(Request $request)
-    {
-        if (auth()->user()->role === 'owner') {
-            return response()->json(['message' => 'Unauthorized'], 403);
-        }
-
-        $request->validate([
-            'gudang_id' => ['required', 'exists:gudang,id'],
-        ]);
-
-        $gudangId = (int) $request->gudang_id;
-        $cacheKey = "monitoring:test-alert:{$gudangId}";
-
-        $alert = Cache::pull($cacheKey);
-
-        if (!is_array($alert)) {
-            return response()->json([
-                'alert' => null,
-            ]);
-        }
-
-        return response()->json([
-            'alert' => [
-                'id' => $alert['id'] ?? null,
-                'message' => $alert['message'] ?? 'Alert test dari CLI.',
-                'triggered_at' => $alert['triggered_at'] ?? now()->toISOString(),
-            ],
-        ]);
-    }
 }

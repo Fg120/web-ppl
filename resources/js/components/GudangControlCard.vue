@@ -67,6 +67,14 @@ watch(() => props.gudang, (newGudang) => {
     alarmValue.value = !!newGudang.alarm;
 }, { deep: true });
 
+const hasUnsavedChanges = computed(() => {
+    return ventilasiValue.value !== props.gudang.ventilasi ||
+           kipasValue.value !== props.gudang.kipas ||
+           alarmValue.value !== !!props.gudang.alarm ||
+           isManualVentilasi.value !== !!props.gudang.is_manual_ventilasi ||
+           isManualKipas.value !== !!props.gudang.is_manual_kipas;
+});
+
 async function saveSettings() {
     isUpdating.value = true;
 
@@ -108,12 +116,17 @@ async function saveSettings() {
                         {{ gudang.kode }}
                     </code>
                 </div>
-                <Button variant="default" size="sm" class="h-8 px-3 text-xs font-bold" :disabled="isUpdating"
-                    @click="saveSettings">
-                    <Loader2 v-if="isUpdating" class="size-3 animate-spin mr-1.5" />
-                    <Settings2 v-else class="size-3 mr-1.5" />
-                    Simpan
-                </Button>
+                <div class="flex items-center gap-2">
+                    <span v-if="hasUnsavedChanges" class="text-[10px] text-amber-600 dark:text-amber-500 font-semibold animate-pulse">
+                        Belum disimpan
+                    </span>
+                    <Button variant="default" size="sm" class="h-8 px-3 text-xs font-bold" :disabled="isUpdating"
+                        @click="saveSettings">
+                        <Loader2 v-if="isUpdating" class="size-3 animate-spin mr-1.5" />
+                        <Settings2 v-else class="size-3 mr-1.5" />
+                        Simpan
+                    </Button>
+                </div>
             </div>
         </CardHeader>
 

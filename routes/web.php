@@ -26,7 +26,6 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Monitoring
     Route::get('monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
     Route::get('api/monitoring/logs', [MonitoringController::class, 'getLogData'])->name('monitoring.logs');
-    Route::get('api/monitoring/test-alert', [MonitoringController::class, 'getTestAlert'])->name('monitoring.test-alert');
     Route::post('api/monitoring/update-controls', [MonitoringController::class, 'updateControls'])->name('monitoring.update-controls');
 
     // Kontrol
