@@ -50,6 +50,7 @@ interface User {
     id: number;
     name: string;
     email: string;
+    role: string;
     is_active: boolean;
     created_at: string;
 }
@@ -80,9 +81,17 @@ const page = usePage();
 const currentUserId = computed(() => page.props.auth.user.id);
 
 const search = ref(props.filters.search);
-const status = ref(props.filters.status);
+const status = ref(props.filters.status || 'all');
 const deleteModal = ref(false);
 const userToDelete = ref<User | null>(null);
+
+watch(status, (val) => {
+    router.get(
+        '/users',
+        { search: search.value, status: val === 'all' ? null : val },
+        { preserveState: true, replace: true, preserveScroll: true, only: ['users', 'filters'] },
+    );
+});
 
 let searchTimeout: ReturnType<typeof setTimeout>;
 
@@ -91,18 +100,10 @@ watch(search, (val) => {
     searchTimeout = setTimeout(() => {
         router.get(
             '/users',
-            { search: val, status: status.value },
-            { preserveState: true, replace: true },
+            { search: val, status: status.value === 'all' ? null : status.value },
+            { preserveState: true, replace: true, preserveScroll: true, only: ['users', 'filters'] },
         );
     }, 300);
-});
-
-watch(status, (val) => {
-    router.get(
-        '/users',
-        { search: search.value, status: val },
-        { preserveState: true, replace: true },
-    );
 });
 
 function toggleActive(user: User) {
@@ -171,7 +172,7 @@ function goToPage(url: string | null) {
                             <SelectValue placeholder="Semua Status" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="">Semua Status</SelectItem>
+                            <SelectItem value="all">Semua Status</SelectItem>
                             <SelectItem value="active">Aktif</SelectItem>
                             <SelectItem value="inactive">Nonaktif</SelectItem>
                         </SelectContent>
@@ -186,6 +187,7 @@ function goToPage(url: string | null) {
                                 <TableHead class="w-12">#</TableHead>
                                 <TableHead>Nama</TableHead>
                                 <TableHead>Email</TableHead>
+                                <TableHead>Role</TableHead>
                                 <TableHead class="text-center">
                                     Status
                                 </TableHead>
@@ -210,6 +212,11 @@ function goToPage(url: string | null) {
                                     {{ user.name }}
                                 </TableCell>
                                 <TableCell>{{ user.email }}</TableCell>
+                                <TableCell>
+                                    <Badge variant="outline" class="capitalize">
+                                        {{ user.role }}
+                                    </Badge>
+                                </TableCell>
                                 <TableCell class="text-center">
                                     <Badge
                                         :variant="

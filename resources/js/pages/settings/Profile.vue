@@ -109,7 +109,7 @@ const breadcrumbs = [
         </Form>
     </div>
 
-    <DeleteUser />
-        </SettingsLayout>
+    <!-- <DeleteUser /> -->
+    </SettingsLayout>
     </AppLayout>
 </template>

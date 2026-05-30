@@ -9,9 +9,14 @@ import {
 } from "reka-ui"
 import { cn } from "@/lib/utils"
 
-const props = defineProps<SwitchRootProps & { class?: HTMLAttributes["class"] }>()
+const props = defineProps<SwitchRootProps & { 
+  class?: HTMLAttributes["class"]
+  modelValue?: boolean
+}>()
 
-const emits = defineEmits<SwitchRootEmits>()
+const emits = defineEmits<SwitchRootEmits & {
+  'update:modelValue': [value: boolean]
+}>()
 
 const delegatedProps = reactiveOmit(props, "class")
 

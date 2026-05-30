@@ -106,10 +106,10 @@ const breadcrumbs = [
                             </p>
                         </div>
                         <Switch
-                            :checked="form.is_active"
-                            @update:checked="form.is_active = $event"
+                            v-model="form.is_active"
                         />
                     </div>
+
 
                     <div class="flex justify-end gap-3 pt-4">
                         <Link href="/gudang">

@@ -100,7 +100,7 @@ class MqttSubscribeCommand extends Command
         }
 
         // Parse JSON payload
-        $data = json_decode($message, true);
+        $data = json_decode(trim($message), true);
 
         if (json_last_error() !== JSON_ERROR_NONE) {
             $this->warn("Invalid JSON payload: {$message}");
@@ -108,21 +108,24 @@ class MqttSubscribeCommand extends Command
             return;
         }
 
-        if (! isset($data['suhu']) || ! isset($data['kelembaban'])) {
-            $this->warn("Missing 'suhu' or 'kelembaban' in payload.");
+        // Support both "kelembaban" (DB) and "kelembapan" (KBBI/IoT)
+        $kelembabanVal = $data['kelembaban'] ?? $data['kelembapan'] ?? null;
+
+        if (! isset($data['suhu']) || $kelembabanVal === null) {
+            $this->warn("Missing 'suhu' or 'kelembaban'/'kelembapan' in payload.");
 
             return;
         }
 
-        if (! is_numeric($data['suhu']) || ! is_numeric($data['kelembaban'])) {
-            $this->warn("Invalid payload value. Expected numeric 'suhu' and 'kelembaban'.");
+        if (! is_numeric($data['suhu']) || ! is_numeric($kelembabanVal)) {
+            $this->warn("Invalid payload value. Expected numeric 'suhu' and 'kelembaban'/'kelembapan'.");
 
             return;
         }
 
         // IoT payload format: {"suhu":%.1f,"kelembaban":%.1f}
         $suhu = round((float) $data['suhu'], 1);
-        $kelembaban = round((float) $data['kelembaban'], 1);
+        $kelembaban = round((float) $kelembabanVal, 1);
 
         // Save to log_lingkungan
         try {
@@ -133,9 +136,24 @@ class MqttSubscribeCommand extends Command
             ]);
 
             $this->info("Saved: Gudang={$gudang->nama}, Suhu={$suhu}°C, Kelembaban={$kelembaban}%");
+
+            // Update gudang control state if present in payload (sync hardware -> DB)
+            $controlData = [];
+            if (isset($data['ventilasi']) && is_numeric($data['ventilasi'])) {
+                $controlData['ventilasi'] = (int) $data['ventilasi'];
+            }
+            if (isset($data['kipas']) && is_numeric($data['kipas'])) {
+                $controlData['kipas'] = (int) $data['kipas'];
+            }
+
+            if (! empty($controlData)) {
+                $gudang->update($controlData);
+                $this->info("Updated controls for {$gudang->nama}: ".json_encode($controlData));
+            }
+
         } catch (\Exception $e) {
-            $this->error("Failed to save log: {$e->getMessage()}");
-            Log::error('MQTT log save failed', [
+            $this->error("Failed to process MQTT message: {$e->getMessage()}");
+            Log::error('MQTT message process failed', [
                 'gudang_id' => $gudang->id,
                 'data' => $data,
                 'error' => $e->getMessage(),

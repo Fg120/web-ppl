@@ -12,12 +12,20 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import InputError from '@/components/InputError.vue';
 
 interface User {
     id: number;
     name: string;
     email: string;
+    role: string;
     is_active: boolean;
 }
 
@@ -30,6 +38,7 @@ const props = defineProps<{
 const form = useForm({
     name: props.user.name,
     email: props.user.email,
+    role: props.user.role,
     password: '',
     password_confirmation: '',
 });
@@ -73,7 +82,11 @@ const breadcrumbs = [
                 </div>
             </CardHeader>
             <CardContent>
-                <form class="space-y-6" @submit.prevent="submit">
+                <form class="space-y-6" @submit.prevent="submit" autocomplete="off">
+                    <!-- Fake inputs to fool browser autofill -->
+                    <input style="display:none" type="text" name="fakeusernameremembered"/>
+                    <input style="display:none" type="password" name="fakepasswordremembered"/>
+
                     <div class="space-y-2">
                         <Label for="name">Nama</Label>
                         <Input
@@ -81,6 +94,7 @@ const breadcrumbs = [
                             v-model="form.name"
                             type="text"
                             placeholder="Masukkan nama lengkap"
+                            autocomplete="off"
                             autofocus
                         />
                         <InputError :message="form.errors.name" />
@@ -93,8 +107,23 @@ const breadcrumbs = [
                             v-model="form.email"
                             type="email"
                             placeholder="contoh@email.com"
+                            autocomplete="off"
                         />
                         <InputError :message="form.errors.email" />
+                    </div>
+
+                    <div class="space-y-2">
+                        <Label for="role">Role</Label>
+                        <Select v-model="form.role">
+                            <SelectTrigger>
+                                <SelectValue placeholder="Pilih Role" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="owner">Owner</SelectItem>
+                                <SelectItem value="mandor">Mandor</SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <InputError :message="form.errors.role" />
                     </div>
 
                     <div class="grid gap-6 sm:grid-cols-2">
@@ -110,6 +139,7 @@ const breadcrumbs = [
                                 v-model="form.password"
                                 type="password"
                                 placeholder="Password baru"
+                                autocomplete="new-password"
                             />
                             <InputError :message="form.errors.password" />
                         </div>
@@ -123,6 +153,7 @@ const breadcrumbs = [
                                 v-model="form.password_confirmation"
                                 type="password"
                                 placeholder="Ulangi password baru"
+                                autocomplete="new-password"
                             />
                         </div>
                     </div>

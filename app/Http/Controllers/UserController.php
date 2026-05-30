@@ -24,7 +24,7 @@ class UserController extends Controller
             });
         }
 
-        if (request()->has('status') && request('status') !== '') {
+        if (request()->filled('status') && request('status') !== 'all') {
             $query->where('is_active', request('status') === 'active');
         }
 
@@ -57,6 +57,7 @@ class UserController extends Controller
                 'name' => $request->name,
                 'email' => $request->email,
                 'password' => $request->password,
+                'role' => $request->role,
                 'is_active' => true,
             ]);
         });
@@ -86,6 +87,7 @@ class UserController extends Controller
             $data = [
                 'name' => $request->name,
                 'email' => $request->email,
+                'role' => $request->role,
             ];
 
             if ($request->filled('password')) {

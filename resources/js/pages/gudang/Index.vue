@@ -7,7 +7,6 @@ import {
     Edit,
     Plus,
     Search,
-    Trash2,
 } from 'lucide-vue-next';
 import { ref, watch } from 'vue';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +42,18 @@ interface Gudang {
     kode: string;
     is_active: boolean;
     created_at: string;
+    min_suhu: number | null;
+    max_suhu: number | null;
+    min_kelembaban: number | null;
+    max_kelembaban: number | null;
+    creator?: {
+        id: number;
+        name: string;
+    } | null;
+    updater?: {
+        id: number;
+        name: string;
+    } | null;
 }
 
 interface PaginatedGudang {
@@ -67,8 +78,6 @@ const breadcrumbs = [
 ];
 
 const search = ref(props.filters.search);
-const deleteModal = ref(false);
-const itemToDelete = ref<Gudang | null>(null);
 
 let searchTimeout: ReturnType<typeof setTimeout>;
 
@@ -82,21 +91,6 @@ watch(search, (val) => {
         );
     }, 300);
 });
-
-function confirmDelete(item: Gudang) {
-    itemToDelete.value = item;
-    deleteModal.value = true;
-}
-
-function deleteGudang() {
-    if (!itemToDelete.value) return;
-    router.delete(`/gudang/${itemToDelete.value.id}`, {
-        onSuccess: () => {
-            deleteModal.value = false;
-            itemToDelete.value = null;
-        },
-    });
-}
 
 function goToPage(url: string | null) {
     if (url) router.get(url, {}, { preserveState: true });
@@ -121,7 +115,7 @@ function goToPage(url: string | null) {
                             Kelola data gudang dan lokasi penyimpanan
                         </CardDescription>
                     </div>
-                    <Link href="/gudang/create">
+                    <Link v-if="$page.props.auth.user.role === 'mandor'" href="/gudang/create">
                         <Button class="gap-2">
                             <Plus class="size-4" />
                             Tambah Gudang
@@ -155,6 +149,10 @@ function goToPage(url: string | null) {
                                 <TableHead class="text-center">
                                     Status
                                 </TableHead>
+                                <TableHead class="text-center">Suhu (Min/Max)</TableHead>
+                                <TableHead class="text-center">Kelembaban (Min/Max)</TableHead>
+                                <TableHead class="text-center">Dibuat Oleh</TableHead>
+                                <TableHead class="text-center">Diperbarui Oleh</TableHead>
                                 <TableHead class="text-right">Aksi</TableHead>
                             </TableRow>
                         </TableHeader>
@@ -198,6 +196,18 @@ function goToPage(url: string | null) {
                                         }}
                                     </Badge>
                                 </TableCell>
+                                <TableCell class="text-center text-sm text-muted-foreground whitespace-nowrap">
+                                    {{ item.min_suhu ?? '-' }} / {{ item.max_suhu ?? '-' }}°C
+                                </TableCell>
+                                <TableCell class="text-center text-sm text-muted-foreground whitespace-nowrap">
+                                    {{ item.min_kelembaban ?? '-' }} / {{ item.max_kelembaban ?? '-' }}%
+                                </TableCell>
+                                <TableCell class="text-center text-sm text-muted-foreground whitespace-nowrap">
+                                    {{ item.creator?.name ?? '-' }}
+                                </TableCell>
+                                <TableCell class="text-center text-sm text-muted-foreground whitespace-nowrap">
+                                    {{ item.updater?.name ?? '-' }}
+                                </TableCell>
                                 <TableCell class="text-right">
                                     <div
                                         class="flex items-center justify-end gap-1"
@@ -214,21 +224,12 @@ function goToPage(url: string | null) {
                                                 <Edit class="size-4" />
                                             </Button>
                                         </Link>
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            class="size-8 text-destructive hover:text-destructive"
-                                            title="Hapus"
-                                            @click="confirmDelete(item)"
-                                        >
-                                            <Trash2 class="size-4" />
-                                        </Button>
                                     </div>
                                 </TableCell>
                             </TableRow>
                             <TableRow v-if="gudang.data.length === 0">
                                 <TableCell
-                                    colspan="5"
+                                    colspan="9"
                                     class="py-12 text-center text-muted-foreground"
                                 >
                                     Tidak ada data gudang ditemukan.
@@ -299,27 +300,5 @@ function goToPage(url: string | null) {
         </Card>
     </div>
 
-    <!-- Delete Dialog -->
-    <Dialog v-model:open="deleteModal">
-        <DialogContent>
-            <DialogHeader>
-                <DialogTitle>Hapus Gudang</DialogTitle>
-                <DialogDescription>
-                    Apakah Anda yakin ingin menghapus gudang
-                    <strong>{{ itemToDelete?.nama }}</strong> ({{
-                        itemToDelete?.kode
-                    }})? Tindakan ini tidak dapat dibatalkan.
-                </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-                <Button variant="outline" @click="deleteModal = false">
-                    Batal
-                </Button>
-                <Button variant="destructive" @click="deleteGudang">
-                    Hapus
-                </Button>
-            </DialogFooter>
-        </DialogContent>
-    </Dialog>
     </AppLayout>
 </template>

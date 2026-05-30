@@ -10,7 +10,7 @@ const { breadcrumbs = [] } = defineProps<{
 
 <template>
     <Transition name="brutal" appear>
-        <div :key="$page.url" class="absolute inset-0 h-full w-full will-change-transform z-10 brutal-container"
+        <div :key="$page.component" class="absolute inset-0 h-full w-full will-change-transform z-10 brutal-container"
             style="position: fixed; width: 100vw; height: 100vh; top: 0; left: 0; pointer-events: none;">
             <!-- Lapisan Brutal Geometris Merah/Hitam yang menampar layar -->
             <div

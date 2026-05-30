@@ -28,7 +28,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { AlertTriangle, Droplets, Loader2, Thermometer } from 'lucide-vue-next';
+import { AlertTriangle, Droplets, Loader2, Thermometer, Wind, Fan, Settings2, Bell } from 'lucide-vue-next';
+import { toast } from 'vue-sonner';
+import { router, usePage } from '@inertiajs/vue3';
 
 ChartJS.register(
     CategoryScale,
@@ -49,6 +51,13 @@ interface GudangInfo {
     latest_kelembaban: number | null;
     latest_time: string | null;
     log_count: number;
+    ventilasi: number;
+    kipas: number;
+    alarm: boolean;
+    is_manual: boolean;
+    is_manual_ventilasi: boolean;
+    is_manual_kipas: boolean;
+    is_manual_alarm: boolean;
 }
 
 interface LogEntry {
@@ -80,6 +89,7 @@ const filters = [
 const selectedFilter = ref<string>('15m');
 const logs = ref<LogEntry[]>([]);
 const loading = ref(false);
+
 let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
 const ALERT_LOCK_SECONDS = 5;
@@ -133,6 +143,8 @@ async function fetchLogs() {
         loading.value = false;
     }
 }
+
+
 
 async function fetchTestAlert() {
     try {
@@ -393,56 +405,11 @@ function formatTime(isoString: string): string {
     return date.toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
+        ...(selectedFilter.value === '15m' ? { second: '2-digit' } : {}),
     });
 }
 
-function getLocalDayKey(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-}
-
-const chartLogs = computed<LogEntry[]>(() => {
-    if (selectedFilter.value !== '7d') {
-        return logs.value;
-    }
-
-    const grouped = new Map<string, {
-        sumSuhu: number;
-        sumKelembaban: number;
-        count: number;
-        representativeTime: string;
-    }>();
-
-    for (const log of logs.value) {
-        const date = new Date(log.time);
-        const dayKey = getLocalDayKey(date);
-        const existing = grouped.get(dayKey);
-
-        if (existing) {
-            existing.sumSuhu += log.suhu;
-            existing.sumKelembaban += log.kelembaban;
-            existing.count += 1;
-            continue;
-        }
-
-        grouped.set(dayKey, {
-            sumSuhu: log.suhu,
-            sumKelembaban: log.kelembaban,
-            count: 1,
-            representativeTime: log.time,
-        });
-    }
-
-    return Array.from(grouped.values()).map((item) => ({
-        suhu: Number((item.sumSuhu / item.count).toFixed(2)),
-        kelembaban: Number((item.sumKelembaban / item.count).toFixed(2)),
-        time: item.representativeTime,
-    }));
-});
+const chartLogs = computed<LogEntry[]>(() => logs.value);
 
 const chartData = computed(() => {
     const labels = chartLogs.value.map((l) => formatTime(l.time));
@@ -551,6 +518,10 @@ watch(selectedFilter, () => {
     startAutoRefresh();
 });
 
+watch(() => props.gudang, (newGudang) => {
+    // No longer need to sync local manual state here as it's moved to a separate page
+}, { deep: true });
+
 onMounted(() => {
     fetchLogs();
     startAutoRefresh();
@@ -566,11 +537,26 @@ onUnmounted(() => {
         alarmAudioContext = null;
     }
 });
+const page = usePage();
+const userRole = computed(() => page.props.auth.user.role);
+
+const isExceedingThreshold = computed(() => {
+    const { latest_suhu, latest_kelembaban, min_suhu, max_suhu, min_kelembaban, max_kelembaban } = props.gudang;
+    
+    const isSuhuAlert = (max_suhu && latest_suhu > max_suhu) || (min_suhu && latest_suhu < min_suhu);
+    const isKelembabanAlert = (max_kelembaban && latest_kelembaban > max_kelembaban) || (min_kelembaban && latest_kelembaban < min_kelembaban);
+    
+    return isSuhuAlert || isKelembabanAlert;
+});
+
+const shouldShowAlert = computed(() => userRole.value === 'mandor' && isExceedingThreshold.value);
+
 </script>
 
 <template>
-    <Card class="border-sidebar-border/70 dark:border-sidebar-border overflow-hidden">
-        <CardHeader class="pb-3">
+    <Card class="border-sidebar-border/70 dark:border-sidebar-border overflow-hidden transition-all duration-500 p-0 gap-0"
+        :class="{ 'border-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.3)] bg-rose-500/10 dark:bg-rose-950/20 ring-1 ring-rose-500/50': shouldShowAlert }">
+        <CardHeader class="pt-6 px-6 pb-3" :class="{ 'bg-rose-500/10': shouldShowAlert }">
             <div class="flex items-start justify-between gap-2">
                 <div>
                     <CardTitle class="text-lg font-semibold">
@@ -631,9 +617,78 @@ onUnmounted(() => {
                     </div>
                 </div>
             </div>
+
+            <!-- Device Status (Compact) -->
+            <div
+                class="mt-4 grid grid-cols-1 gap-3 border-t border-sidebar-border/50 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+
+                <!-- Ventilasi Status -->
+                <div
+                    class="flex items-center justify-between gap-3 rounded-lg border border-transparent bg-muted/20 px-3 py-2">
+                    <div class="flex items-center gap-2">
+                        <Wind class="size-4 text-sky-500 shrink-0" />
+                        <span class="text-xs font-bold text-muted-foreground">Ventilasi</span>
+                    </div>
+                    <div class="flex flex-col items-end">
+                        <template v-if="gudang.is_manual_ventilasi">
+                            <span class="text-xs font-bold text-sky-600 dark:text-sky-400 leading-none">{{
+                                gudang.ventilasi }}%</span>
+                            <span class="text-[8px] font-black text-amber-500 uppercase mt-0.5">MANUAL</span>
+                        </template>
+                        <template v-else>
+                            <span
+                                class="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Otomatis</span>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Kipas Status -->
+                <div
+                    class="flex items-center justify-between gap-3 rounded-lg border border-transparent bg-muted/20 px-3 py-2">
+                    <div class="flex items-center gap-2">
+                        <Fan class="size-4 text-teal-500 shrink-0" />
+                        <span class="text-xs font-bold text-muted-foreground">Kipas</span>
+                    </div>
+                    <div class="flex flex-col items-end">
+                        <template v-if="gudang.is_manual_kipas">
+                            <span class="text-xs font-bold text-teal-600 dark:text-teal-400 leading-none">{{
+                                gudang.kipas }}%</span>
+                            <span class="text-[8px] font-black text-amber-500 uppercase mt-0.5">MANUAL</span>
+                        </template>
+                        <template v-else>
+                            <span
+                                class="text-[10px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Otomatis</span>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Alarm Status -->
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-transparent bg-muted/20 px-3 py-2"
+                    :class="gudang.alarm ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/50' : ''">
+                    <div class="flex items-center gap-2">
+                        <Bell class="size-4 shrink-0"
+                            :class="gudang.alarm ? 'text-emerald-600' : 'text-muted-foreground'" />
+                        <span class="text-xs font-bold text-muted-foreground">Alarm Otomatis</span>
+                    </div>
+                    <div class="flex flex-col items-end">
+                        <span class="text-xs font-bold leading-none"
+                            :class="gudang.alarm ? 'text-emerald-600' : 'text-muted-foreground'">
+                            {{ gudang.alarm ? 'AKTIF' : 'OFF' }}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Shortcut to Control -->
+                <Button variant="outline" size="sm"
+                    class="h-9 w-full group transition-all hover:bg-emerald-600 hover:text-white dark:hover:bg-emerald-500 sm:col-span-2 lg:col-span-3 mt-1"
+                    @click="router.visit('/kontrol')">
+                    <Settings2 class="size-3 mr-2 group-hover:rotate-90 transition-transform duration-500" />
+                    Buka Panel Kontrol
+                </Button>
+            </div>
         </CardHeader>
 
-        <CardContent class="pt-0">
+        <CardContent class="pt-0 px-6 pb-6" :class="{ 'bg-rose-500/10': shouldShowAlert }">
             <!-- Time Filters -->
             <div class="mb-4 flex flex-wrap gap-1">
                 <Button v-for="filter in filters" :key="filter.value" :variant="selectedFilter === filter.value ? 'default' : 'outline'

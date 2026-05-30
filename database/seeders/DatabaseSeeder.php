@@ -16,10 +16,23 @@ class DatabaseSeeder extends Seeder
     {
         // User::factory(10)->create();
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        User::updateOrCreate(
+            ['email' => 'test@example.com'],
+            [
+                'name' => 'Test User',
+                'role' => 'owner',
+                'password' => bcrypt('password'),
+            ]
+        );
+
+        User::updateOrCreate(
+            ['email' => 'mandor@gmail.com'],
+            [
+                'name' => 'Mandor',
+                'role' => 'mandor',
+                'password' => bcrypt('password'),
+            ]
+        );
 
         Gudang::create([
             'nama' => 'Gudang A',

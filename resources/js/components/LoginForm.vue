@@ -41,10 +41,10 @@ const submit = () => {
         <div class="flex flex-col gap-6">
             <div class="flex flex-col items-center gap-1 text-center">
                 <h1 class="text-2xl font-bold">
-                    Login to your account
+                    Login ke akun anda
                 </h1>
                 <p class="text-muted-foreground text-sm text-balance">
-                    Enter your email below to login to your account
+                    Masukkan email anda di bawah untuk login ke akun anda
                 </p>
             </div>
 
@@ -69,10 +69,10 @@ const submit = () => {
                         <FieldLabel for="password">
                             Password
                         </FieldLabel>
-                        <TextLink v-if="canResetPassword" href="/forgot-password"
+                        <!-- <TextLink v-if="canResetPassword" href="/forgot-password"
                             class="ml-auto text-sm underline-offset-4 hover:underline">
                             Forgot your password?
-                        </TextLink>
+                        </TextLink> -->
                     </div>
                     <PasswordInput id="password" name="password" required autocomplete="current-password"
                         placeholder="Password" v-model="form.password" />
@@ -94,7 +94,7 @@ const submit = () => {
                     Login
                 </Button>
             </Field>
-            <FieldSeparator>Or continue with</FieldSeparator>
+            <!-- <FieldSeparator>Or continue with</FieldSeparator>
             <Field>
                 <div class="grid gap-4">
                     <Button variant="outline" type="button" class="w-full">
@@ -110,7 +110,7 @@ const submit = () => {
                         <Link href="/register" class="underline underline-offset-4 hover:text-primary">Sign up</Link>
                     </FieldDescription>
                 </div>
-            </Field>
+            </Field> -->
         </div>
     </form>
 </template>

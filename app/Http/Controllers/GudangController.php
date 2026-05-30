@@ -15,7 +15,7 @@ class GudangController extends Controller
      */
     public function index()
     {
-        $query = Gudang::query();
+        $query = Gudang::with(['creator', 'updater']);
 
         if ($search = request('search')) {
             $query->where(function ($q) use ($search) {
@@ -39,6 +39,9 @@ class GudangController extends Controller
      */
     public function create()
     {
+        if (auth()->user()->role !== 'mandor') {
+            abort(403, 'Akses tidak diizinkan untuk role Anda.');
+        }
         return Inertia::render('gudang/Create');
     }
 
@@ -63,7 +66,7 @@ class GudangController extends Controller
     public function edit(Gudang $gudang)
     {
         return Inertia::render('gudang/Edit', [
-            'gudang' => $gudang,
+            'gudang' => $gudang->load(['creator', 'updater']),
         ]);
     }
 
@@ -79,30 +82,6 @@ class GudangController extends Controller
         return redirect()->route('gudang.index')->with('flash', [
             'type' => 'success',
             'message' => 'Gudang berhasil diperbarui.',
-        ]);
-    }
-
-    /**
-     * Remove the specified gudang.
-     */
-    public function destroy(Gudang $gudang)
-    {
-        $logCount = $gudang->logLingkungan()->count();
-
-        if ($logCount > 0) {
-            return back()->with('flash', [
-                'type' => 'error',
-                'message' => "Tidak dapat menghapus gudang, masih memiliki {$logCount} log lingkungan.",
-            ]);
-        }
-
-        DB::transaction(function () use ($gudang) {
-            $gudang->delete();
-        });
-
-        return redirect()->route('gudang.index')->with('flash', [
-            'type' => 'success',
-            'message' => 'Gudang berhasil dihapus.',
         ]);
     }
 }

@@ -13,13 +13,70 @@ class Gudang extends Model
         'nama',
         'kode',
         'is_active',
+        'ventilasi',
+        'kipas',
+        'alarm',
+        'is_manual_ventilasi',
+        'is_manual_kipas',
+        'min_suhu',
+        'max_suhu',
+        'min_kelembaban',
+        'max_kelembaban',
+        'last_alert_at',
+        'anomaly_started_at',
+        'created_by',
+        'updated_by',
     ];
 
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            'ventilasi' => 'integer',
+            'kipas' => 'integer',
+            'alarm' => 'boolean',
+            'is_manual_ventilasi' => 'boolean',
+            'is_manual_kipas' => 'boolean',
+            'min_suhu' => 'float',
+            'max_suhu' => 'float',
+            'min_kelembaban' => 'float',
+            'max_kelembaban' => 'float',
+            'last_alert_at' => 'datetime',
+            'anomaly_started_at' => 'datetime',
+            'created_by' => 'integer',
+            'updated_by' => 'integer',
         ];
+    }
+
+    protected static function booted()
+    {
+        static::creating(function ($gudang) {
+            if (auth()->check()) {
+                $gudang->created_by = auth()->id();
+            }
+        });
+
+        static::updating(function ($gudang) {
+            if (auth()->check() && auth()->user()->role === User::ROLE_MANDOR) {
+                $gudang->updated_by = auth()->id();
+            }
+        });
+    }
+
+    /**
+     * Get the user who created this gudang.
+     */
+    public function creator(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Get the user who last updated this gudang.
+     */
+    public function updater(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(User::class, 'updated_by');
     }
 
     /**

@@ -24,8 +24,6 @@ createInertiaApp({
                 page.default.layout = null;
             } else if (name.startsWith('auth/')) {
                 page.default.layout = AuthLayout;
-            } else if (name.startsWith('settings/')) {
-                page.default.layout = [AppLayout, SettingsLayout];
             } else {
                 page.default.layout = null;
             }
