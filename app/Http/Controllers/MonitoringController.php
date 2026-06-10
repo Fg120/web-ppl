@@ -85,6 +85,27 @@ class MonitoringController extends Controller
 
         \Log::info('Update result:', ['success' => $result]);
 
+        // Publish to MQTT control topic immediately
+        try {
+            $mqtt = \PhpMqtt\Client\Facades\MQTT::connection();
+            $controlTopic = "gudang/{$gudang->kode}/kontrol";
+            $controlPayload = [
+                'is_manual_ventilasi' => $request->boolean('is_manual_ventilasi'),
+                'is_manual_kipas' => $request->boolean('is_manual_kipas'),
+                'ventilasi' => (int) $request->ventilasi,
+                'kipas' => (int) $request->kipas,
+                'siren' => $request->boolean('alarm') ? null : 0,
+            ];
+            // Filter out null values
+            $controlPayload = array_filter($controlPayload, function ($value) {
+                return $value !== null;
+            });
+            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+            \Log::info("Published MQTT control update: " . json_encode($controlPayload));
+        } catch (\Exception $e) {
+            \Log::error("Failed to publish control update to MQTT: " . $e->getMessage());
+        }
+
         return back()->with([
             'success' => true,
             'message' => "Successfully updated controls",

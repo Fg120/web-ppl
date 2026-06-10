@@ -17,9 +17,9 @@ class DatabaseSeeder extends Seeder
         // User::factory(10)->create();
 
         User::updateOrCreate(
-            ['email' => 'test@example.com'],
+            ['email' => 'owner@gmail.com'],
             [
-                'name' => 'Test User',
+                'name' => 'Owner',
                 'role' => 'owner',
                 'password' => bcrypt('password'),
             ]
@@ -35,11 +35,11 @@ class DatabaseSeeder extends Seeder
         );
 
         Gudang::create([
-            'nama' => 'Gudang A',
-            'kode' => 'gudang-a',
+            'nama' => 'Gudang 1',
+            'kode' => 'gdg01',
             'is_active' => true,
         ]);
 
-        $this->call(LogLingkunganSeeder::class);
+        // $this->call(LogLingkunganSeeder::class);
     }
 }

@@ -9,24 +9,24 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use PhpMqtt\Client\Facades\MQTT;
 
-class MqttSubscribeCommand extends Command
+class MqttRunCommand extends Command
 {
     /**
      * The name and signature of the console command.
      */
-    protected $signature = 'mqtt:subscribe';
+    protected $signature = 'mqtt:run';
 
     /**
      * The console command description.
      */
-    protected $description = 'Subscribe to MQTT HiveMQ for warehouse environment data';
+    protected $description = 'Run MQTT handler (subscribe & auto-control) for warehouse environment data';
 
     /**
      * Execute the console command.
      */
     public function handle(): int
     {
-        $this->info('Starting MQTT subscriber...');
+        $this->info('Starting MQTT runner...');
 
         $gudangAktif = Gudang::active()->get(['id', 'nama', 'kode']);
 
@@ -162,14 +162,9 @@ class MqttSubscribeCommand extends Command
                     $controlPayload = [
                         'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
                         'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                        'ventilasi' => $gudang->is_manual_ventilasi ? (int)$gudang->ventilasi : 100,
+                        'kipas' => $gudang->is_manual_kipas ? (int)$gudang->kipas : 100,
                     ];
-
-                    if (!$gudang->is_manual_ventilasi) {
-                        $controlPayload['ventilasi'] = 100;
-                    }
-                    if (!$gudang->is_manual_kipas) {
-                        $controlPayload['kipas'] = 100;
-                    }
 
                     // Save the send timestamp in Cache
                     Cache::put($cacheKeyLastSent, $now, 60);
@@ -187,7 +182,11 @@ class MqttSubscribeCommand extends Command
                             $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
                         }
                     } else {
-                        $this->info("Automatic control ON condition is active for {$gudang->nama}, but all controls are in manual mode.");
+                        $this->info("Automatic control ON condition is active for {$gudang->nama}, but all controls are in manual mode. Sending manual settings.");
+                        if ($mqtt) {
+                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                        }
                     }
                 } else {
                     $this->info("Automatic control ON condition is active, but throttled. Next send allowed in " . (15 - $secondsSinceLast) . "s.");
@@ -196,14 +195,9 @@ class MqttSubscribeCommand extends Command
                 $controlPayload = [
                     'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
                     'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                    'ventilasi' => $gudang->is_manual_ventilasi ? (int)$gudang->ventilasi : 0,
+                    'kipas' => $gudang->is_manual_kipas ? (int)$gudang->kipas : 0,
                 ];
-
-                if (!$gudang->is_manual_ventilasi) {
-                    $controlPayload['ventilasi'] = 0;
-                }
-                if (!$gudang->is_manual_kipas) {
-                    $controlPayload['kipas'] = 0;
-                }
 
                 $hasAutoControl = !$gudang->is_manual_ventilasi || !$gudang->is_manual_kipas;
                 if ($hasAutoControl) {
@@ -219,6 +213,25 @@ class MqttSubscribeCommand extends Command
                             $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
                         }
                     }
+                } else {
+                    $this->info("Automatic control OFF condition is active for {$gudang->nama}, but all controls are in manual mode. Sending manual settings.");
+                    if ($mqtt) {
+                        $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                        $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                    }
+                }
+            } else {
+                // Normal range / manual mode: publish current settings from database
+                $controlPayload = [
+                    'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
+                    'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                    'ventilasi' => (int)$gudang->ventilasi,
+                    'kipas' => (int)$gudang->kipas,
+                ];
+                if ($mqtt) {
+                    $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                    $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                    $this->info("Published current settings to [{$controlTopic}]: " . json_encode($controlPayload));
                 }
             }
         } catch (\Exception $e) {

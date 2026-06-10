@@ -6,6 +6,7 @@ use App\Models\Gudang;
 use App\Events\AnomalyAlertBroadcast;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use PhpMqtt\Client\Facades\MQTT;
 
 class MonitorGudangAnomalyCommand extends Command
 {
@@ -90,6 +91,24 @@ class MonitorGudangAnomalyCommand extends Command
                                     
                                     // Send via WebSocket Event
                                     event(new AnomalyAlertBroadcast($gudang, $message));
+
+                                    // Send MQTT trigger to ESP32 (siren for 1 minute)
+                                    try {
+                                        $mqtt = MQTT::connection();
+                                        $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                                        $controlPayload = [
+                                            'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
+                                            'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
+                                            'ventilasi' => (int)$gudang->ventilasi,
+                                            'kipas' => (int)$gudang->kipas,
+                                            'siren' => 1,
+                                        ];
+                                        $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+                                        $this->warn("Published alarm trigger to [{$controlTopic}]: " . json_encode($controlPayload));
+                                    } catch (\Exception $e) {
+                                        $this->error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
+                                        Log::error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
+                                    }
 
                                     $this->warn("WebSocket alert triggered: {$message}");
                                     Log::warning("WebSocket alert triggered for {$gudang->nama}", [
