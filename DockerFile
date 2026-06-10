@@ -1,6 +1,6 @@
 FROM php:8.4-fpm-alpine
 
-# Install system dependencies, PHP extensions, DAN Node.js + NPM
+# Install system dependencies, PHP extensions, Node.js + NPM
 RUN apk add --no-cache \
     nginx \
     libpng-dev \
@@ -12,12 +12,13 @@ RUN apk add --no-cache \
     git \
     curl \
     oniguruma-dev \
+    sqlite-dev \
     nodejs \
     npm \
     supervisor \
     $PHPIZE_DEPS \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
+    && docker-php-ext-install pdo_mysql pdo_sqlite mbstring exif pcntl bcmath gd zip
 
 # Install Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
@@ -31,8 +32,8 @@ COPY . /var/www
 # Install PHP dependencies (Composer)
 RUN composer install --no-dev --optimize-autoloader --no-interaction
 
-# Install Frontend dependencies (NPM) dan Build Assets (Vite/Mix)
-RUN npm install
+# Install Frontend dependencies (NPM) dan Build Assets (Vite)
+RUN npm install && npm run build
 
 # Setup konfigurasi Nginx di dalam container
 RUN mkdir -p /run/nginx
@@ -42,11 +43,9 @@ COPY supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 # Set permission untuk storage dan cache Laravel
 RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
 
-# Expose port 80
-EXPOSE 80 8080
+# Expose port 80 (nginx) dan 8180 (reverb websocket)
+EXPOSE 80 8180
 
-# Jalankan PHP-FPM & Nginx bersamaan
-CMD php-fpm -D && nginx -g "daemon off;"
-
+# Jalankan semua services via Supervisor
 ENTRYPOINT []
 CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
