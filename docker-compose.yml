@@ -1,0 +1,29 @@
+  # Aplikasi Laravel + Nginx
+  web_app:
+    build: .
+    container_name: web_ppl_container
+    restart: always
+    ports:
+      - "8080:80"
+      - "8180:8180"
+    volumes:
+      - .:/var/www
+      - ./storage:/var/www/storage
+    depends_on:
+      - db_mysql
+
+  # Database MySQL
+  db_mysql:
+    image: mysql:8.0
+    container_name: web_ppl_db
+    restart: always
+    environment:
+      MYSQL_DATABASE: web_ppl_db
+      MYSQL_USER: pplatmin
+      MYSQL_PASSWORD: PasswordRahasia
+      MYSQL_ROOT_PASSWORD: RootPasswordRahasia
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+volumes:
+  mysql_data:
