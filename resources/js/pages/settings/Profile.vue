@@ -3,7 +3,7 @@ import AppLayout from "@/layouts/AppLayout.vue";
 import SettingsLayout from "@/layouts/settings/Layout.vue";
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
+import { update } from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -48,7 +48,7 @@ const breadcrumbs = [
         />
 
         <Form
-            v-bind="ProfileController.update.form()"
+            v-bind="update.form()"
             class="space-y-6"
             v-slot="{ errors, processing }"
         >

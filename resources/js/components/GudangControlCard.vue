@@ -160,7 +160,7 @@ async function saveSettings() {
                         </div>
                         <div class="flex flex-1 items-center gap-2 transition-opacity"
                             :class="!isManualVentilasi ? 'opacity-30 grayscale pointer-events-none' : 'opacity-100'">
-                            <input type="range" v-model.number="ventilasiValue" min="0" max="100"
+                            <input type="range" v-model.number="ventilasiValue" min="0" max="100" step="10"
                                 class="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-muted accent-sky-500"
                                 :disabled="!isManualVentilasi" />
                             <span class="text-xs font-black text-sky-600 dark:text-sky-400 w-8 text-right">{{
@@ -197,7 +197,7 @@ async function saveSettings() {
                         </div>
                         <div class="flex flex-1 items-center gap-2 transition-opacity"
                             :class="!isManualKipas ? 'opacity-30 grayscale pointer-events-none' : 'opacity-100'">
-                            <input type="range" v-model.number="kipasValue" min="0" max="100"
+                            <input type="range" v-model.number="kipasValue" min="0" max="100" step="10"
                                 class="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-muted accent-teal-500"
                                 :disabled="!isManualKipas" />
                             <span class="text-xs font-black text-teal-600 dark:text-teal-400 w-8 text-right">{{
