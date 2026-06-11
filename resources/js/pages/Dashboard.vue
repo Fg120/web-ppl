@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { dashboard } from '@/routes';
 import GudangSummaryTable from '@/components/GudangSummaryTable.vue';
 import { 
     Warehouse, 
@@ -52,7 +51,7 @@ onMounted(() => {
 const breadcrumbs = [
     {
         title: 'Dashboard',
-        href: dashboard(),
+        href: '/dashboard',
     },
 ];
 

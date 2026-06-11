@@ -4,14 +4,13 @@ import SettingsLayout from "@/layouts/settings/Layout.vue";
 import { Head } from '@inertiajs/vue3';
 import AppearanceTabs from '@/components/AppearanceTabs.vue';
 import Heading from '@/components/Heading.vue';
-import { edit } from '@/routes/appearance';
 
 
 
 const breadcrumbs = [
             {
                 title: 'Appearance settings',
-                href: edit(),
+                href: '/settings/appearance',
             },
         ];
 </script>

@@ -7,8 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { login } from '@/routes';
-import { store } from '@/routes/register';
+
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import AuthBackground from '@/components/AuthBackground.vue';
 import { GalleryVerticalEnd } from "lucide-vue-next";
@@ -31,7 +30,7 @@ import { GalleryVerticalEnd } from "lucide-vue-next";
                 <CardDescription>Enter your details below to create your account</CardDescription>
             </CardHeader>
             <CardContent>
-                <Form v-bind="store.form()" :reset-on-success="['password', 'password_confirmation']"
+                <Form action="/register" method="post" :reset-on-success="['password', 'password_confirmation']"
                     v-slot="{ errors, processing }" class="flex flex-col gap-6">
                     <div class="grid gap-6">
                         <div class="grid gap-2">
@@ -71,7 +70,7 @@ import { GalleryVerticalEnd } from "lucide-vue-next";
 
                     <div class="text-center text-sm text-muted-foreground">
                         Already have an account?
-                        <TextLink :href="login()" class="underline underline-offset-4" :tabindex="6">Log in</TextLink>
+                        <TextLink href="/login" class="underline underline-offset-4" :tabindex="6">Log in</TextLink>
                     </div>
                 </Form>
             </CardContent>

@@ -15,7 +15,6 @@
         "laravel/framework": "^13.0",
         "laravel/reverb": "^1.0",
         "laravel/tinker": "^3.0",
-        "laravel/wayfinder": "^0.1.14",
         "php-mqtt/laravel-client": "^1.8",
         "spatie/laravel-permission": "^7.3"
     },

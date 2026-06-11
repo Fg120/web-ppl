@@ -4,8 +4,6 @@ import { Form, Head } from '@inertiajs/vue3';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { logout } from '@/routes';
-import { send } from '@/routes/verification';
 
 
 
@@ -13,7 +11,7 @@ defineProps<{
     status?: string;
 }>();
 
-const breadcrumbs = [];
+const breadcrumbs: never[] = [];
 </script>
 
 <template>
@@ -31,7 +29,8 @@ const breadcrumbs = [];
     </div>
 
     <Form
-        v-bind="send.form()"
+        action="/email/verification-notification"
+        method="post"
         class="space-y-6 text-center"
         v-slot="{ processing }"
     >
@@ -40,7 +39,7 @@ const breadcrumbs = [];
             Resend verification email
         </Button>
 
-        <TextLink :href="logout()" as="button" class="mx-auto block text-sm">
+        <TextLink href="/logout" as="button" class="mx-auto block text-sm">
             Log out
         </TextLink>
     </Form>

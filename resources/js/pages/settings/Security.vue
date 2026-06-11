@@ -2,13 +2,11 @@
 import AppLayout from "@/layouts/AppLayout.vue";
 import SettingsLayout from "@/layouts/settings/Layout.vue";
 import { Form, Head } from '@inertiajs/vue3';
-import { update } from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { edit } from '@/routes/security';
 
 type Props = {
     canManageTwoFactor?: boolean;
@@ -22,14 +20,8 @@ withDefaults(defineProps<Props>(), {
     twoFactorEnabled: false,
 });
 
-
-
-
 const breadcrumbs = [
-    {
-        title: 'Security settings',
-        href: edit(),
-    },
+    { title: 'Security settings', href: '/settings/security' },
 ];
 </script>
 
@@ -44,13 +36,13 @@ const breadcrumbs = [
                 <Heading variant="small" title="Update password"
                     description="Ensure your account is using a long, random password to stay secure" />
 
-                <Form v-bind="update.form()" :options="{
+                <Form action="/settings/password?_method=PUT" method="post" :options="{
                     preserveScroll: true,
                 }" reset-on-success :reset-on-error="[
-                'password',
-                'password_confirmation',
-                'current_password',
-            ]" class="space-y-6" v-slot="{ errors, processing }">
+                    'password',
+                    'password_confirmation',
+                    'current_password',
+                ]" class="space-y-6" v-slot="{ errors, processing }">
                     <div class="grid gap-2">
                         <Label for="current_password">Current password</Label>
                         <PasswordInput id="current_password" name="current_password" class="mt-1 block w-full"

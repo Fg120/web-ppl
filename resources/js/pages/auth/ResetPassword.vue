@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { update } from '@/routes/password';
 
 
 
@@ -19,7 +18,7 @@ const props = defineProps<{
 
 const inputEmail = ref(props.email);
 
-const breadcrumbs = [];
+const breadcrumbs: never[] = [];
 </script>
 
 <template>
@@ -29,7 +28,8 @@ const breadcrumbs = [];
         
 
     <Form
-        v-bind="update.form()"
+        action="/reset-password"
+        method="post"
         :transform="(data) => ({ ...data, token, email })"
         :reset-on-success="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
