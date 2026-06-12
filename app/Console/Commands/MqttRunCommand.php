@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Gudang;
 use App\Models\LogLingkungan;
+use App\Events\AnomalyAlertBroadcast;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
@@ -187,6 +188,49 @@ class MqttRunCommand extends Command
                             $controlTopic = "gudang/{$gudang->kode}/kontrol";
                             $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
                         }
+                    }
+
+                    if ($gudang->alarm) {
+                        $shouldAlert = true;
+                        if ($gudang->last_alert_at) {
+                            $minutesSinceLastAlert = $now->diffInMinutes($gudang->last_alert_at);
+                            if ($minutesSinceLastAlert < 15) {
+                                $shouldAlert = false;
+                            }
+                        }
+
+                        if ($shouldAlert) {
+                            $gudang->update(['last_alert_at' => $now]);
+
+                            $message = "Peringatan! Anomali terdeteksi di {$gudang->nama} ({$gudang->kode}). Suhu: {$suhu}°C, Kelembaban: {$kelembaban}%.";
+
+                            // Broadcast WebSocket alert
+                            event(new AnomalyAlertBroadcast($gudang, $message));
+
+                            // Publish siren via MQTT
+                            if ($mqtt) {
+                                try {
+                                    $sirenTopic = "gudang/{$gudang->kode}/kontrol";
+                                    $sirenPayload = array_merge($controlPayload, ['siren' => 1]);
+                                    $mqtt->publish($sirenTopic, json_encode($sirenPayload), 1);
+                                    $this->warn("Published alarm trigger to [{$sirenTopic}]: " . json_encode($sirenPayload));
+                                } catch (\Exception $e) {
+                                    $this->error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
+                                    Log::error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
+                                }
+                            }
+
+                            $this->warn("WebSocket alert triggered: {$message}");
+                            Log::warning("Alarm triggered for {$gudang->nama}", [
+                                'gudang_id' => $gudang->id,
+                                'suhu' => $suhu,
+                                'kelembaban' => $kelembaban,
+                            ]);
+                        } else {
+                            $this->info("Anomaly in {$gudang->nama}, but alert is silent (within 15 minute lock).");
+                        }
+                    } else {
+                        $this->info("Anomaly in {$gudang->nama}, but alarm is disabled.");
                     }
                 } else {
                     $this->info("Automatic control ON condition is active, but throttled. Next send allowed in " . (15 - $secondsSinceLast) . "s.");

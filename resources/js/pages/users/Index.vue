@@ -82,8 +82,6 @@ const currentUserId = computed(() => page.props.auth.user.id);
 
 const search = ref(props.filters.search);
 const status = ref(props.filters.status || 'all');
-const deleteModal = ref(false);
-const userToDelete = ref<User | null>(null);
 
 watch(status, (val) => {
     router.get(
@@ -108,21 +106,6 @@ watch(search, (val) => {
 
 function toggleActive(user: User) {
     router.patch(`/users/${user.id}/toggle-active`);
-}
-
-function confirmDelete(user: User) {
-    userToDelete.value = user;
-    deleteModal.value = true;
-}
-
-function deleteUser() {
-    if (!userToDelete.value) return;
-    router.delete(`/users/${userToDelete.value.id}`, {
-        onSuccess: () => {
-            deleteModal.value = false;
-            userToDelete.value = null;
-        },
-    });
 }
 
 function goToPage(url: string | null) {
@@ -268,16 +251,6 @@ function goToPage(url: string | null) {
                                                 <Edit class="size-4" />
                                             </Button>
                                         </Link>
-                                        <Button
-                                            v-if="user.id !== currentUserId"
-                                            variant="ghost"
-                                            size="icon"
-                                            class="size-8 text-destructive hover:text-destructive"
-                                            title="Hapus"
-                                            @click="confirmDelete(user)"
-                                        >
-                                            <Trash2 class="size-4" />
-                                        </Button>
                                     </div>
                                 </TableCell>
                             </TableRow>
@@ -352,27 +325,5 @@ function goToPage(url: string | null) {
             </CardContent>
         </Card>
     </div>
-
-    <!-- Delete Confirmation Dialog -->
-    <Dialog v-model:open="deleteModal">
-        <DialogContent>
-            <DialogHeader>
-                <DialogTitle>Hapus User</DialogTitle>
-                <DialogDescription>
-                    Apakah Anda yakin ingin menghapus user
-                    <strong>{{ userToDelete?.name }}</strong
-                    >? Tindakan ini tidak dapat dibatalkan.
-                </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-                <Button variant="outline" @click="deleteModal = false">
-                    Batal
-                </Button>
-                <Button variant="destructive" @click="deleteUser">
-                    Hapus
-                </Button>
-            </DialogFooter>
-        </DialogContent>
-    </Dialog>
     </AppLayout>
 </template>
