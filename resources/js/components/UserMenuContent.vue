@@ -15,8 +15,9 @@ type Props = {
 };
 
 const handleLogout = () => {
-    router.post('/logout');
-    router.flushAll();
+    router.post('/logout', {}, {
+        onSuccess: () => router.flushAll(),
+    });
 };
 
 defineProps<Props>();
