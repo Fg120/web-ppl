@@ -1,24 +1,13 @@
 <script setup lang="ts">
-import AppLayout from "@/layouts/AppLayout.vue";
 import { Head } from '@inertiajs/vue3';
 import { Activity, Warehouse } from 'lucide-vue-next';
 import GudangMonitorCard from '@/components/GudangMonitorCard.vue';
-
-interface GudangInfo {
-    id: number;
-    nama: string;
-    kode: string;
-    latest_suhu: number | null;
-    latest_kelembaban: number | null;
-    latest_time: string | null;
-    log_count: number;
-}
+import AppLayout from '@/layouts/AppLayout.vue';
+import type { GudangMonitorInfo } from '@/types';
 
 defineProps<{
-    gudangList: GudangInfo[];
+    gudangList: GudangMonitorInfo[];
 }>();
-
-
 
 const breadcrumbs = [
     { title: 'Dashboard', href: '/dashboard' },
@@ -32,7 +21,7 @@ const breadcrumbs = [
     <AppLayout :breadcrumbs="breadcrumbs">
 
 
-        <div class="flex h-full flex-1 flex-col gap-6 p-6">
+        <div class="flex h-full flex-1 flex-col gap-6 p-4 sm:p-6">
             <!-- Header -->
             <div class="flex items-center gap-3">
                 <div class="flex size-10 items-center justify-center rounded-lg bg-primary/10">

@@ -2,16 +2,22 @@
 
 namespace App\Console\Commands;
 
+use App\Events\AnomalyAlertBroadcast;
 use App\Models\Gudang;
 use App\Models\LogLingkungan;
-use App\Events\AnomalyAlertBroadcast;
+use App\Services\GudangControlService;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use PhpMqtt\Client\Facades\MQTT;
 
 class MqttRunCommand extends Command
 {
+    public function __construct(
+        private readonly GudangControlService $controlService,
+    ) {
+        parent::__construct();
+    }
     /**
      * The name and signature of the console command.
      */
@@ -139,144 +145,81 @@ class MqttRunCommand extends Command
 
             $this->info("Saved: Gudang={$gudang->nama}, Suhu={$suhu}°C, Kelembaban={$kelembaban}%");
 
-            // Automatic control system
-            $isTriggered = ($gudang->max_suhu !== null && $suhu > $gudang->max_suhu) ||
-                            ($gudang->max_kelembaban !== null && $kelembaban > $gudang->max_kelembaban);
+            // Resolve effective automatic & manual control payload (includes heater -> kipas2 airflow interlock)
+            $resolution = $this->controlService->resolve($gudang, $suhu, $kelembaban);
+            $controlPayload = $resolution['payload'];
+            $isAnomalous = $resolution['is_anomalous'];
+            $now = now();
 
-            $isTurnOff = ($gudang->min_suhu !== null && $suhu < $gudang->min_suhu) ||
-                          ($gudang->min_kelembaban !== null && $kelembaban < $gudang->min_kelembaban);
+            if ($resolution['interlock_applied']) {
+                $this->info("Heater airflow interlock applied for {$gudang->nama}: kipas2 forced ON while pemanas is ON.");
+            }
 
-            if ($isTriggered) {
-                // Check if last send was less than 15 seconds ago using Cache
-                $now = now();
-                $shouldSend = true;
-                $cacheKeyLastSent = "gudang:{$gudang->id}:last_auto_control_sent";
-                $lastSent = Cache::get($cacheKeyLastSent);
-                if ($lastSent) {
-                    $secondsSinceLast = $now->diffInSeconds($lastSent);
-                    if ($secondsSinceLast < 15) {
-                        $shouldSend = false;
-                    }
-                }
-
-                if ($shouldSend) {
-                    $controlPayload = [
-                        'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
-                        'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
-                        'ventilasi' => $gudang->is_manual_ventilasi ? (int)$gudang->ventilasi : 100,
-                        'kipas' => $gudang->is_manual_kipas ? (int)$gudang->kipas : 100,
-                    ];
-
-                    // Save the send timestamp in Cache
-                    Cache::put($cacheKeyLastSent, $now, 60);
-
-                    // Forget the auto off cache flag so it can be turned off later
-                    Cache::forget("gudang:{$gudang->id}:auto_off_sent");
-
-                    $hasAutoControl = !$gudang->is_manual_ventilasi || !$gudang->is_manual_kipas;
-                    if ($hasAutoControl) {
-                        $this->info("Automatic control triggered (ON) for {$gudang->nama}: Suhu ({$suhu}°C) / Kelembaban ({$kelembaban}%). Sending MQTT control.");
-
-                        if ($mqtt) {
-                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
-                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
-                            $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
-                        }
-                    } else {
-                        $this->info("Automatic control ON condition is active for {$gudang->nama}, but all controls are in manual mode. Sending manual settings.");
-                        if ($mqtt) {
-                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
-                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+            // Trigger anomaly alarm & siren when out of threshold (15-minute cooldown)
+            $triggerSiren = false;
+            if ($isAnomalous) {
+                if ($gudang->alarm) {
+                    $shouldAlert = true;
+                    if ($gudang->last_alert_at) {
+                        $minutesSinceLastAlert = abs($now->diffInMinutes($gudang->last_alert_at));
+                        if ($minutesSinceLastAlert < 15) {
+                            $shouldAlert = false;
                         }
                     }
 
-                    if ($gudang->alarm) {
-                        $shouldAlert = true;
-                        if ($gudang->last_alert_at) {
-                            $minutesSinceLastAlert = $now->diffInMinutes($gudang->last_alert_at);
-                            if ($minutesSinceLastAlert < 15) {
-                                $shouldAlert = false;
-                            }
-                        }
+                    if ($shouldAlert) {
+                        $gudang->update(['last_alert_at' => $now]);
+                        $triggerSiren = true;
 
-                        if ($shouldAlert) {
-                            $gudang->update(['last_alert_at' => $now]);
+                        $alertMessage = "Peringatan! Anomali terdeteksi di {$gudang->nama} ({$gudang->kode}). Suhu: {$suhu}°C, Kelembaban: {$kelembaban}%.";
+                        event(new AnomalyAlertBroadcast($gudang, $alertMessage));
 
-                            $message = "Peringatan! Anomali terdeteksi di {$gudang->nama} ({$gudang->kode}). Suhu: {$suhu}°C, Kelembaban: {$kelembaban}%.";
-
-                            // Broadcast WebSocket alert
-                            event(new AnomalyAlertBroadcast($gudang, $message));
-
-                            // Publish siren via MQTT
-                            if ($mqtt) {
-                                try {
-                                    $sirenTopic = "gudang/{$gudang->kode}/kontrol";
-                                    $sirenPayload = array_merge($controlPayload, ['siren' => 1]);
-                                    $mqtt->publish($sirenTopic, json_encode($sirenPayload), 1);
-                                    $this->warn("Published alarm trigger to [{$sirenTopic}]: " . json_encode($sirenPayload));
-                                } catch (\Exception $e) {
-                                    $this->error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
-                                    Log::error("Failed to publish alarm trigger to MQTT: " . $e->getMessage());
-                                }
-                            }
-
-                            $this->warn("WebSocket alert triggered: {$message}");
-                            Log::warning("Alarm triggered for {$gudang->nama}", [
-                                'gudang_id' => $gudang->id,
-                                'suhu' => $suhu,
-                                'kelembaban' => $kelembaban,
-                            ]);
-                        } else {
-                            $this->info("Anomaly in {$gudang->nama}, but alert is silent (within 15 minute lock).");
-                        }
+                        $this->warn("WebSocket alert triggered: {$alertMessage}");
+                        Log::warning("Alarm triggered for {$gudang->nama}", [
+                            'gudang_id' => $gudang->id,
+                            'suhu' => $suhu,
+                            'kelembaban' => $kelembaban,
+                        ]);
                     } else {
-                        $this->info("Anomaly in {$gudang->nama}, but alarm is disabled.");
+                        $this->info("Anomaly in {$gudang->nama}, but alert is silent (within 15 minute lock).");
                     }
                 } else {
-                    $this->info("Automatic control ON condition is active, but throttled. Next send allowed in " . (15 - $secondsSinceLast) . "s.");
+                    $this->info("Anomaly in {$gudang->nama}, but alarm is disabled.");
                 }
-            } elseif ($isTurnOff) {
-                $controlPayload = [
-                    'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
-                    'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
-                    'ventilasi' => $gudang->is_manual_ventilasi ? (int)$gudang->ventilasi : 0,
-                    'kipas' => $gudang->is_manual_kipas ? (int)$gudang->kipas : 0,
-                ];
+            }
 
-                $hasAutoControl = !$gudang->is_manual_ventilasi || !$gudang->is_manual_kipas;
-                if ($hasAutoControl) {
-                    $cacheKey = "gudang:{$gudang->id}:auto_off_sent";
-                    if (!Cache::get($cacheKey)) {
-                        Cache::put($cacheKey, true, 3600);
+            if ($triggerSiren) {
+                $controlPayload['siren'] = 1;
+            }
 
-                        $this->info("Automatic control triggered (OFF) for {$gudang->nama}: Suhu ({$suhu}°C) / Kelembaban ({$kelembaban}%). Sending MQTT control.");
+            // Publish immediately on state change or siren trigger, or periodically every >= 15s so ESP32 stays synced
+            $cacheKeyLastSent = "gudang:{$gudang->id}:last_auto_control_sent";
+            $cacheKeyLastPayload = "gudang:{$gudang->id}:last_control_payload";
+            $lastSent = Cache::get($cacheKeyLastSent);
+            $lastPayload = Cache::get($cacheKeyLastPayload);
+            $payloadJson = json_encode($controlPayload);
 
-                        if ($mqtt) {
-                            $controlTopic = "gudang/{$gudang->kode}/kontrol";
-                            $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
-                            $this->info("Published control message to [{$controlTopic}]: " . json_encode($controlPayload));
-                        }
-                    }
-                } else {
-                    $this->info("Automatic control OFF condition is active for {$gudang->nama}, but all controls are in manual mode. Sending manual settings.");
-                    if ($mqtt) {
-                        $controlTopic = "gudang/{$gudang->kode}/kontrol";
-                        $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
+            $payloadChanged = $lastPayload !== $payloadJson;
+            $secondsSinceLast = $lastSent ? abs($now->diffInSeconds($lastSent)) : 15;
+            $shouldSend = $triggerSiren || $payloadChanged || $secondsSinceLast >= 15;
+
+            if ($shouldSend) {
+                Cache::put($cacheKeyLastSent, $now, 60);
+                Cache::put($cacheKeyLastPayload, $payloadJson, 300);
+
+                if ($mqtt) {
+                    $controlTopic = "gudang/{$gudang->kode}/kontrol";
+                    $mqtt->publish($controlTopic, $payloadJson, 1);
+
+                    if ($triggerSiren) {
+                        $this->warn("Published control & alarm trigger to [{$controlTopic}]: {$payloadJson}");
+                    } else {
+                        $this->info("Published control message to [{$controlTopic}]: {$payloadJson}");
                     }
                 }
             } else {
-                // Normal range / manual mode: publish current settings from database
-                $controlPayload = [
-                    'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
-                    'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
-                    'ventilasi' => (int)$gudang->ventilasi,
-                    'kipas' => (int)$gudang->kipas,
-                ];
-                if ($mqtt) {
-                    $controlTopic = "gudang/{$gudang->kode}/kontrol";
-                    $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
-                    $this->info("Published current settings to [{$controlTopic}]: " . json_encode($controlPayload));
-                }
+                $remaining = max(0, (int) ceil(15 - $secondsSinceLast));
+                $this->info("Control payload unchanged and throttled. Next sync allowed in {$remaining}s.");
             }
         } catch (\Exception $e) {
             $this->error("Failed to process MQTT message: {$e->getMessage()}");

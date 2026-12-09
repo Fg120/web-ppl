@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, nextTick } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-vue-next';
+import { onMounted, ref, nextTick } from 'vue';
+import { Button } from '@/components/ui/button';
+import AppLayout from '@/layouts/AppLayout.vue';
 
 const chartRef = ref<HTMLElement | null>(null);
 
@@ -27,9 +27,13 @@ const chart = `erDiagram
         is_active boolean
         ventilasi integer
         kipas integer
+        kipas2 boolean
+        pemanas boolean
         alarm boolean
         is_manual_ventilasi boolean
         is_manual_kipas boolean
+        is_manual_kipas2 boolean
+        is_manual_pemanas boolean
         min_suhu decimal
         max_suhu decimal
         min_kelembaban decimal
@@ -68,6 +72,7 @@ onMounted(async () => {
         const mermaid = (await import('mermaid')).default;
         mermaid.initialize({ startOnLoad: false, theme: 'default' });
         await nextTick();
+
         if (chartRef.value) {
             mermaid.init(undefined, chartRef.value);
         }
@@ -75,9 +80,15 @@ onMounted(async () => {
 });
 
 const exportToPng = () => {
-    if (!chartRef.value) return;
+    if (!chartRef.value) {
+return;
+}
+
     const svg = chartRef.value.querySelector('svg');
-    if (!svg) return;
+
+    if (!svg) {
+return;
+}
 
     const scale = 8; // Scale factor for ultra high resolution
     const svgSize = svg.getBoundingClientRect();
@@ -93,7 +104,10 @@ const exportToPng = () => {
     canvas.height = svgSize.height * scale;
 
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+
+    if (!ctx) {
+return;
+}
 
     // Disable smoothing to prevent blurring
     ctx.imageSmoothingEnabled = true;

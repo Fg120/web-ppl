@@ -4,13 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Models\Gudang;
 use App\Models\LogLingkungan;
+use App\Services\GudangControlService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
+use PhpMqtt\Client\Facades\MQTT;
 
 class MonitoringController extends Controller
 {
+    public function __construct(
+        private readonly GudangControlService $controlService,
+    ) {}
+
     /**
      * Display the monitoring dashboard.
      */
@@ -28,24 +34,38 @@ class MonitoringController extends Controller
             ->get()
             ->map(function ($gudang) {
                 $latestLog = $gudang->logLingkungan()->latest()->first();
+                $latestSuhu = $latestLog?->suhu !== null ? (float) $latestLog->suhu : null;
+                $latestKelembaban = $latestLog?->kelembaban !== null ? (float) $latestLog->kelembaban : null;
+                $resolved = $this->controlService->resolve($gudang, $latestSuhu, $latestKelembaban);
 
                 return [
                     'id' => $gudang->id,
                     'nama' => $gudang->nama,
                     'kode' => $gudang->kode,
-                    'latest_suhu' => $latestLog?->suhu,
-                    'latest_kelembaban' => $latestLog?->kelembaban,
+                    'latest_suhu' => $latestSuhu,
+                    'latest_kelembaban' => $latestKelembaban,
                     'latest_time' => $latestLog?->created_at?->toISOString(),
                     'log_count' => $gudang->log_lingkungan_count,
-                    'ventilasi' => $gudang->ventilasi,
-                    'kipas' => $gudang->kipas,
+                    'ventilasi' => (int) $gudang->ventilasi,
+                    'kipas' => (int) $gudang->kipas,
+                    'kipas2' => (bool) $gudang->kipas2,
+                    'pemanas' => (bool) $gudang->pemanas,
                     'alarm' => (bool) $gudang->alarm,
                     'is_manual_ventilasi' => (bool) $gudang->is_manual_ventilasi,
                     'is_manual_kipas' => (bool) $gudang->is_manual_kipas,
-                    'min_suhu' => (float) $gudang->min_suhu,
-                    'max_suhu' => (float) $gudang->max_suhu,
-                    'min_kelembaban' => (float) $gudang->min_kelembaban,
-                    'max_kelembaban' => (float) $gudang->max_kelembaban,
+                    'is_manual_kipas2' => (bool) $gudang->is_manual_kipas2,
+                    'is_manual_pemanas' => (bool) $gudang->is_manual_pemanas,
+                    'effective_controls' => [
+                        'ventilasi' => $resolved['payload']['ventilasi'],
+                        'kipas' => $resolved['payload']['kipas'],
+                        'kipas2' => $resolved['payload']['kipas2'] === 1,
+                        'pemanas' => $resolved['payload']['pemanas'] === 1,
+                        'kipas2_locked_by_pemanas' => $resolved['kipas2_locked_by_pemanas'],
+                    ],
+                    'min_suhu' => $gudang->min_suhu !== null ? (float) $gudang->min_suhu : null,
+                    'max_suhu' => $gudang->max_suhu !== null ? (float) $gudang->max_suhu : null,
+                    'min_kelembaban' => $gudang->min_kelembaban !== null ? (float) $gudang->min_kelembaban : null,
+                    'max_kelembaban' => $gudang->max_kelembaban !== null ? (float) $gudang->max_kelembaban : null,
                 ];
             });
 
@@ -67,48 +87,68 @@ class MonitoringController extends Controller
             'gudang_id' => ['required', 'exists:gudang,id'],
             'ventilasi' => ['required', 'integer', 'between:0,100'],
             'kipas' => ['required', 'integer', 'between:0,100'],
+            'kipas2' => ['required', 'boolean'],
+            'pemanas' => ['required', 'boolean'],
             'alarm' => ['required', 'boolean'],
             'is_manual_ventilasi' => ['required', 'boolean'],
             'is_manual_kipas' => ['required', 'boolean'],
+            'is_manual_kipas2' => ['required', 'boolean'],
+            'is_manual_pemanas' => ['required', 'boolean'],
         ]);
 
-        \Log::info('Update controls for gudang ' . $request->gudang_id, $request->all());
+        $isManualVentilasi = $request->boolean('is_manual_ventilasi');
+        $isManualKipas = $request->boolean('is_manual_kipas');
+        $isManualKipas2 = $request->boolean('is_manual_kipas2');
+        $isManualPemanas = $request->boolean('is_manual_pemanas');
+        $pemanas = $request->boolean('pemanas');
+        $kipas2 = $request->boolean('kipas2');
+
+        // Safety airflow interlock: when manual heater is ON, manual kipas2 must also be ON
+        if ($isManualPemanas && $pemanas && $isManualKipas2) {
+            $kipas2 = true;
+        }
+
+        Log::info('Update controls for gudang '.$request->gudang_id, $request->all());
 
         $gudang = Gudang::findOrFail($request->gudang_id);
         $result = $gudang->update([
             'ventilasi' => (int) $request->ventilasi,
             'kipas' => (int) $request->kipas,
+            'kipas2' => $kipas2,
+            'pemanas' => $pemanas,
             'alarm' => $request->boolean('alarm'),
-            'is_manual_ventilasi' => $request->boolean('is_manual_ventilasi'),
-            'is_manual_kipas' => $request->boolean('is_manual_kipas'),
+            'is_manual_ventilasi' => $isManualVentilasi,
+            'is_manual_kipas' => $isManualKipas,
+            'is_manual_kipas2' => $isManualKipas2,
+            'is_manual_pemanas' => $isManualPemanas,
         ]);
 
-        \Log::info('Update result:', ['success' => $result]);
+        Log::info('Update result:', ['success' => $result]);
 
-        // Publish to MQTT control topic immediately
+        // Publish to MQTT control topic immediately with resolved effective states and heater interlock
         try {
-            $mqtt = \PhpMqtt\Client\Facades\MQTT::connection();
+            $latestLog = $gudang->logLingkungan()->latest()->first();
+            $latestSuhu = $latestLog?->suhu !== null ? (float) $latestLog->suhu : null;
+            $latestKelembaban = $latestLog?->kelembaban !== null ? (float) $latestLog->kelembaban : null;
+
+            $controlPayload = $this->controlService->buildMqttPayload(
+                $gudang,
+                $latestSuhu,
+                $latestKelembaban,
+                $request->boolean('alarm') ? null : 0,
+            );
+
+            $mqtt = MQTT::connection();
             $controlTopic = "gudang/{$gudang->kode}/kontrol";
-            $controlPayload = [
-                'is_manual_ventilasi' => $request->boolean('is_manual_ventilasi'),
-                'is_manual_kipas' => $request->boolean('is_manual_kipas'),
-                'ventilasi' => (int) $request->ventilasi,
-                'kipas' => (int) $request->kipas,
-                'siren' => $request->boolean('alarm') ? null : 0,
-            ];
-            // Filter out null values
-            $controlPayload = array_filter($controlPayload, function ($value) {
-                return $value !== null;
-            });
             $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
-            \Log::info("Published MQTT control update: " . json_encode($controlPayload));
+            Log::info('Published MQTT control update: '.json_encode($controlPayload));
         } catch (\Exception $e) {
-            \Log::error("Failed to publish control update to MQTT: " . $e->getMessage());
+            Log::error('Failed to publish control update to MQTT: '.$e->getMessage());
         }
 
         return back()->with([
             'success' => true,
-            'message' => "Successfully updated controls",
+            'message' => 'Successfully updated controls',
         ]);
     }
 

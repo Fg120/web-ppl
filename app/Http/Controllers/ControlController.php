@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Gudang;
-use Illuminate\Http\Request;
+use App\Services\GudangControlService;
 use Inertia\Inertia;
 
 class ControlController extends Controller
 {
+    public function __construct(
+        private readonly GudangControlService $controlService,
+    ) {}
+
     /**
      * Display the control page.
      */
@@ -23,21 +27,37 @@ class ControlController extends Controller
         $gudangList = Gudang::active()
             ->get()
             ->map(function ($gudang) {
+                $latestLog = $gudang->logLingkungan()->latest()->first();
+                $latestSuhu = $latestLog?->suhu !== null ? (float) $latestLog->suhu : null;
+                $latestKelembaban = $latestLog?->kelembaban !== null ? (float) $latestLog->kelembaban : null;
+                $resolved = $this->controlService->resolve($gudang, $latestSuhu, $latestKelembaban);
+
                 return [
                     'id' => $gudang->id,
                     'nama' => $gudang->nama,
                     'kode' => $gudang->kode,
-                    'ventilasi' => $gudang->ventilasi,
-                    'kipas' => $gudang->kipas,
+                    'ventilasi' => (int) $gudang->ventilasi,
+                    'kipas' => (int) $gudang->kipas,
+                    'kipas2' => (bool) $gudang->kipas2,
+                    'pemanas' => (bool) $gudang->pemanas,
                     'alarm' => (bool) $gudang->alarm,
                     'is_manual_ventilasi' => (bool) $gudang->is_manual_ventilasi,
                     'is_manual_kipas' => (bool) $gudang->is_manual_kipas,
-                    'latest_suhu' => (float) $gudang->logLingkungan()->latest()->value('suhu'),
-                    'latest_kelembaban' => (float) $gudang->logLingkungan()->latest()->value('kelembaban'),
-                    'min_suhu' => (float) $gudang->min_suhu,
-                    'max_suhu' => (float) $gudang->max_suhu,
-                    'min_kelembaban' => (float) $gudang->min_kelembaban,
-                    'max_kelembaban' => (float) $gudang->max_kelembaban,
+                    'is_manual_kipas2' => (bool) $gudang->is_manual_kipas2,
+                    'is_manual_pemanas' => (bool) $gudang->is_manual_pemanas,
+                    'effective_controls' => [
+                        'ventilasi' => $resolved['payload']['ventilasi'],
+                        'kipas' => $resolved['payload']['kipas'],
+                        'kipas2' => $resolved['payload']['kipas2'] === 1,
+                        'pemanas' => $resolved['payload']['pemanas'] === 1,
+                        'kipas2_locked_by_pemanas' => $resolved['kipas2_locked_by_pemanas'],
+                    ],
+                    'latest_suhu' => $latestSuhu,
+                    'latest_kelembaban' => $latestKelembaban,
+                    'min_suhu' => $gudang->min_suhu !== null ? (float) $gudang->min_suhu : null,
+                    'max_suhu' => $gudang->max_suhu !== null ? (float) $gudang->max_suhu : null,
+                    'min_kelembaban' => $gudang->min_kelembaban !== null ? (float) $gudang->min_kelembaban : null,
+                    'max_kelembaban' => $gudang->max_kelembaban !== null ? (float) $gudang->max_kelembaban : null,
                 ];
             });
 

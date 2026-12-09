@@ -17,7 +17,7 @@ return [
             'protocol' => env('MQTT_PROTOCOL', MqttClient::MQTT_3_1_1),
             'client_id' => env('MQTT_CLIENT_ID', 'web-ppl-subscriber-'.rand(1000, 9999)),
             'use_clean_session' => env('MQTT_CLEAN_SESSION', true),
-            'enable_logging' => env('MQTT_ENABLE_LOGGING', true),
+            'enable_logging' => env('MQTT_ENABLE_LOGGING', false),
             'log_channel' => env('MQTT_LOG_CHANNEL', null),
             'repository' => MemoryRepository::class,
 

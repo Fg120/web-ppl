@@ -2,14 +2,20 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Gudang;
 use App\Events\AnomalyAlertBroadcast;
+use App\Models\Gudang;
+use App\Services\GudangControlService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use PhpMqtt\Client\Facades\MQTT;
 
 class TestAnomalyAlertCommand extends Command
 {
+    public function __construct(
+        private readonly GudangControlService $controlService,
+    ) {
+        parent::__construct();
+    }
     /**
      * The name and signature of the console command.
      */
@@ -54,15 +60,15 @@ class TestAnomalyAlertCommand extends Command
         try {
             $mqtt = MQTT::connection();
             $controlTopic = "gudang/{$gudang->kode}/kontrol";
-            $controlPayload = [
-                'is_manual_ventilasi' => (bool)$gudang->is_manual_ventilasi,
-                'is_manual_kipas' => (bool)$gudang->is_manual_kipas,
-                'ventilasi' => (int)$gudang->ventilasi,
-                'kipas' => (int)$gudang->kipas,
-                'siren' => 1,
-            ];
+            $latestLog = $gudang->logLingkungan()->latest()->first();
+            $controlPayload = $this->controlService->buildMqttPayload(
+                $gudang,
+                $latestLog?->suhu !== null ? (float) $latestLog->suhu : null,
+                $latestLog?->kelembaban !== null ? (float) $latestLog->kelembaban : null,
+                1,
+            );
             $mqtt->publish($controlTopic, json_encode($controlPayload), 1);
-            $this->warn("MQTT publish sukses ke [{$controlTopic}]: " . json_encode($controlPayload));
+            $this->warn("MQTT publish sukses ke [{$controlTopic}]: ".json_encode($controlPayload));
         } catch (\Exception $e) {
             $this->error("Gagal mengirim ke MQTT: " . $e->getMessage());
             Log::error("Failed to publish test alert to MQTT: " . $e->getMessage());

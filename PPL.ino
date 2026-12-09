@@ -7,8 +7,8 @@
 #include <DHT.h>
 #include <ESP32Servo.h>
 
-// ── Konfigurasi ──
-#define WIFI_SSID      "REDMI Note 15 Pro 5G"
+// Konfigurasi
+#define WIFI_SSID      "RN 15 Pro 5G"
 #define WIFI_PASSWORD  "11111111"
 #define MQTT_HOST      "64d96267adb14e9db047c05f54bf1e27.s1.eu.hivemq.cloud"
 #define MQTT_PORT      8883
@@ -18,21 +18,26 @@
 #define TOPIC_CONDITIONS "gudang/gdg01/kondisi"
 #define TOPIC_CONTROL    "gudang/gdg01/kontrol"
 
-#define DHTPIN     26
+#define DHTPIN     33
 #define DHTTYPE    DHT22
 #define BUZZER_PIN 25
-#define FAN_PIN    27
 #define SERVO_PIN  13
+
+#define FAN_PIN         27
+#define RELAY_KIPAS     32
+#define RELAY_PEMANAS   26
+#define RELAY_ATOMIZER  14
 
 #define OLED_ADDR  0x3C
 
-const int targetPersen[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
 const int fanDuty[]      = {0, 60, 82, 103, 125, 147, 168, 190, 212, 233, 255};
-const int PERSEN_COUNT   = 11;
 
-int targetVentilasi = 0; // 0 - 100%
-int targetKipas = 0;     // 0 - 100%
+int targetVentilasi = 0;
+int targetKipas = 0;
 bool sirenActive = false;
+bool kipas2Active = false;
+bool pemanasActive = false;
+bool atomizerActive = false;
 unsigned long sirenTimer = 0;
 unsigned long fanTimer = 0;
 
@@ -82,7 +87,7 @@ void callback(char* topic, byte* payload, unsigned int length) {
     }
   }
 
-  // Parse kipas dari JSON
+  // Parse kipas (PWM, kecepatan) dari JSON
   int kipasIdx = msg.indexOf("\"kipas\":");
   if (kipasIdx != -1) {
     int start = kipasIdx + 8;
@@ -94,6 +99,42 @@ void callback(char* topic, byte* payload, unsigned int length) {
       if (idx < 0) idx = 0;
       if (idx > 10) idx = 10;
       ledcWrite(FAN_PIN, fanDuty[idx]);
+    }
+  }
+
+  // Parse kipas2 (relay) dari JSON
+  int kipas2Idx = msg.indexOf("\"kipas2\":");
+  if (kipas2Idx != -1) {
+    int start = kipas2Idx + 9;
+    int end = msg.indexOf(",", start);
+    if (end == -1) end = msg.indexOf("}", start);
+    if (end != -1) {
+      kipas2Active = (msg.substring(start, end).toInt() == 1);
+      digitalWrite(RELAY_KIPAS, kipas2Active ? HIGH : LOW);
+    }
+  }
+
+  // Parse pemanas (relay) dari JSON
+  int pemanasIdx = msg.indexOf("\"pemanas\":");
+  if (pemanasIdx != -1) {
+    int start = pemanasIdx + 10;
+    int end = msg.indexOf(",", start);
+    if (end == -1) end = msg.indexOf("}", start);
+    if (end != -1) {
+      pemanasActive = (msg.substring(start, end).toInt() == 1);
+      digitalWrite(RELAY_PEMANAS, pemanasActive ? HIGH : LOW);
+    }
+  }
+
+  // Parse atomizer (relay) dari JSON
+  int atomizerIdx = msg.indexOf("\"atomizer\":");
+  if (atomizerIdx != -1) {
+    int start = atomizerIdx + 11;
+    int end = msg.indexOf(",", start);
+    if (end == -1) end = msg.indexOf("}", start);
+    if (end != -1) {
+      atomizerActive = (msg.substring(start, end).toInt() == 1);
+      digitalWrite(RELAY_ATOMIZER, atomizerActive ? HIGH : LOW);
     }
   }
 
@@ -137,6 +178,23 @@ void setup() {
   pinMode(DHTPIN, INPUT_PULLUP);
   dht.begin();
 
+  // Init Relay (aktif HIGH)
+  pinMode(RELAY_KIPAS, OUTPUT);
+  pinMode(RELAY_PEMANAS, OUTPUT);
+  pinMode(RELAY_ATOMIZER, OUTPUT);
+  digitalWrite(RELAY_KIPAS, LOW);
+  digitalWrite(RELAY_PEMANAS, LOW);
+  digitalWrite(RELAY_ATOMIZER, LOW);
+
+  // Init Servo
+  myServo.setPeriodHertz(50);
+  myServo.attach(SERVO_PIN, 500, 2400);
+  myServo.write(0);
+
+  // Init Kipas PWM
+  ledcAttach(FAN_PIN, 500, 8);
+  ledcWrite(FAN_PIN, 0);
+
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) { for (;;); }
 
   net.setInsecure();
@@ -145,18 +203,9 @@ void setup() {
   setup_wifi();
   reconnect();
 
-  tone(BUZZER_PIN, 100); delay(100); noTone(BUZZER_PIN);
+  tone(BUZZER_PIN, 2000); delay(100); noTone(BUZZER_PIN);
   delay(100);
-  tone(BUZZER_PIN, 100); delay(100); noTone(BUZZER_PIN);
-
-  // Servo dulu
-  myServo.setPeriodHertz(50);
-  myServo.attach(SERVO_PIN, 500, 2400);
-  myServo.write(0);
-
-  // Fan belakangan — settingnya tidak bisa diubah servo lagi
-  ledcAttach(FAN_PIN, 500, 8);
-  ledcWrite(FAN_PIN, 0);
+  tone(BUZZER_PIN, 2000); delay(100); noTone(BUZZER_PIN);
 
   fanTimer = millis();
 }
@@ -170,7 +219,7 @@ void loop() {
     if (millis() - sirenTimer < 60000) {
       // Bunyikan buzzer berkedip (beep beep) tiap 500ms
       if ((millis() / 500) % 2 == 0) {
-        tone(BUZZER_PIN, 1000);
+        tone(BUZZER_PIN, 2000);
       } else {
         noTone(BUZZER_PIN);
       }
@@ -196,13 +245,12 @@ void loop() {
 
   unsigned long now = millis();
 
-  // 1. Update Pembacaan DHT & Layar OLED tiap 1 detik
+  // Update Pembacaan DHT & Layar OLED
   if (now - lastDisplay >= 1000) {
     lastDisplay = now;
     float h = dht.readHumidity();
     float t = dht.readTemperature();
 
-    // Hanya update cache nilai jika sensor mengembalikan angka valid (bukan NaN)
     if (!isnan(h) && !isnan(t)) {
       lastT = t;
       lastH = h;
@@ -236,11 +284,20 @@ void loop() {
     display.print("K:");
     display.print(targetKipas);
     display.print("%");
+    display.setCursor(80, 20);
+    display.print("K2:");
+    display.print(kipas2Active ? 1 : 0);
+    display.setCursor(80, 30);
+    display.print("P:");
+    display.print(pemanasActive ? 1 : 0);
+    display.setCursor(80, 40);
+    display.print("A:");
+    display.print(atomizerActive ? 1 : 0);
 
     display.display();
   }
 
-  // 2. Kirim data ke MQTT tiap 15 detik
+  // Kirim data ke MQTT tiap 15 detik
   if (now - lastMqtt >= 15000) {
     lastMqtt = now;
     if (firstReadDone) {
